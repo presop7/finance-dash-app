@@ -60,7 +60,13 @@ export function useOffersEngine(adding: boolean) {
         lastAddedAt: finance.lastAddedAt,
         adding,
       });
-      if (pick) store.applyOffer(pick.kind, pick.patch);
+      if (!pick) return;
+      store.applyOffer(pick.kind, pick.patch);
+      // The trial offer is the Premium screen itself, not a tip.
+      if (pick.kind === "trialUse") {
+        usePremiumStore.setState({ offer: null });
+        store.showPremium("offer", "trialUse");
+      }
     };
     evaluate();
     const sub = AppState.addEventListener("change", (state) => state === "active" && evaluate());

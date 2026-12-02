@@ -26,12 +26,19 @@ test("never for paying users, while adding, right after adding, or twice a day",
   expect(nextOffer({ ...EMPTY_OFFERS, lastOfferDay: "2026-10-20" }, due)).toBeNull();
 });
 
-test("trial: every 2nd Premium use, and the day before it ends", () => {
+test("trial: the offer screen after 10 Premium uses, again 2 days later at the next use; the day before it ends", () => {
   const trial = ctx({ inTrial: true, trialEndsAt: now.getTime() + 5 * 86400_000 });
-  expect(nextOffer({ ...EMPTY_OFFERS, premiumUses: 1 }, trial)).toBeNull();
-  const second = nextOffer({ ...EMPTY_OFFERS, premiumUses: 2 }, trial);
-  expect(second).toMatchObject({ kind: "trialUse", patch: { premiumUsesOffered: 2 } });
-  expect(nextOffer({ ...EMPTY_OFFERS, premiumUses: 2, premiumUsesOffered: 2 }, trial)).toBeNull();
+  const t0 = now.getTime();
+  expect(nextOffer({ ...EMPTY_OFFERS, premiumUses: 9 }, trial)).toBeNull();
+  // Even when today's offer was already shown.
+  const first = nextOffer({ ...EMPTY_OFFERS, premiumUses: 10, lastOfferDay: "2026-10-20" }, trial);
+  expect(first).toMatchObject({ kind: "trialUse", patch: { premiumUsesOffered: 10, trialOfferAt: t0 } });
+  const shown = { ...EMPTY_OFFERS, premiumUses: 12, premiumUsesOffered: 10, trialOfferAt: t0 - 47 * 3600_000 };
+  expect(nextOffer(shown, trial)).toBeNull(); // under 2 days
+  const later = { ...shown, trialOfferAt: t0 - 49 * 3600_000 };
+  expect(nextOffer({ ...later, premiumUses: 10 }, trial)).toBeNull(); // 2 days, but no use since
+  expect(nextOffer(later, trial)?.kind).toBe("trialUse");
+  expect(nextOffer(later, { ...trial, inTrial: false })?.kind).not.toBe("trialUse");
   const ending = nextOffer(EMPTY_OFFERS, { ...trial, trialEndsAt: now.getTime() + 3600_000 });
   expect(ending?.kind).toBe("trialEnding");
   // Milestones come in the trial too, and a missed one catches up.
