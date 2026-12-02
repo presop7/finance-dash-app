@@ -25,10 +25,15 @@ const PRICE_IDS: Record<PlanId, string | undefined> = {
   yearly: process.env.EXPO_PUBLIC_PADDLE_PRICE_YEARLY,
 };
 const PRICE_BOOK_SLOT = process.env.EXPO_PUBLIC_PADDLE_PRICE_BOOK_SLOT;
-const DISCOUNT_IDS: Record<OfferPrice, string | undefined> = {
-  trial: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL,
-  milestone: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_MILESTONE,
-  trialEnd: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END,
+// A discount per offer and plan: the trial-end offer lowers monthly and
+// yearly by different shares, so it is two discounts in Paddle.
+const DISCOUNT_IDS: Record<OfferPrice, Partial<Record<PlanId, string>>> = {
+  trial: { yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL },
+  milestone: { yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_MILESTONE },
+  trialEnd: {
+    monthly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END,
+    yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END_YEARLY,
+  },
 };
 
 export const billingAvailable = Boolean(ENV_OK && PRICE_IDS.monthly && PRICE_IDS.yearly);
@@ -75,7 +80,7 @@ export async function loadPlans(offer: OfferPrice | null): Promise<StorePlans | 
     const plans = {} as StorePlans;
     for (const plan of ["monthly", "yearly"] as PlanId[]) {
       const list = await preview(PRICE_IDS[plan]!);
-      const discountId = offer && OFFER_PLANS[offer].includes(plan) ? DISCOUNT_IDS[offer] : undefined;
+      const discountId = offer && OFFER_PLANS[offer].includes(plan) ? DISCOUNT_IDS[offer][plan] : undefined;
       const deal = discountId ? await preview(PRICE_IDS[plan]!, discountId) : null;
       plans[plan] = deal
         ? { plan, price: deal.price, amount: deal.amount, listPrice: list.price, listAmount: list.amount, offer: discountId! }
