@@ -3,8 +3,11 @@
 //   - At most one offer a calendar day, from every trigger together.
 //   - Never while adding a transaction or in the 10 seconds after one.
 //   - Nothing for paying users.
-//   - During the trial: after every 2nd use of a Premium feature, and a
-//     heads-up the day before it ends — then the milestones too.
+//   - During the trial: the Premium screen itself, with the offer, after 10
+//     uses of Premium features; closed without buying, it comes again at the
+//     first Premium use 2 days later, and so on until the trial ends (this
+//     one skips the one-a-day rule: the 2 days space it). Also a heads-up
+//     the day before the trial ends — then the milestones too.
 //   - Free users and the trial: milestones — logging streaks (7, then 30 days), every 15
 //     transactions, every 7 days of use, each month since the first one.
 //     When several are due the same day, the most valuable goes first; the
@@ -18,6 +21,7 @@ export type OfferState = {
   lastOfferDay: string | null; // YYYY-MM-DD
   premiumUses: number; // Premium features used during the trial
   premiumUsesOffered: number; // premiumUses when the last trial offer came
+  trialOfferAt: number | null; // when the trial offer screen last opened (ms)
   trialEndingShown: boolean;
   streakMilestone: number; // 0, 7 or 30 offered
   txMilestone: number; // last multiple of 20 offered
@@ -42,6 +46,7 @@ export const EMPTY_OFFERS: OfferState = {
   lastOfferDay: null,
   premiumUses: 0,
   premiumUsesOffered: 0,
+  trialOfferAt: null,
   trialEndingShown: false,
   streakMilestone: 0,
   txMilestone: 0,
@@ -57,6 +62,9 @@ const DAY = 24 * 60 * 60 * 1000;
 // A transactions milestone every this many transactions (15, 30, 45...).
 export const TX_STEP = 15;
 export const AFTER_ADD_MS = 10 * 1000;
+// The trial offer screen: after this many Premium uses, then again this long after.
+export const TRIAL_OFFER_USES = 10;
+export const TRIAL_OFFER_GAP_MS = 2 * DAY;
 
 export function nextOffer(
   s: OfferState,
@@ -66,15 +74,18 @@ export function nextOffer(
   if (c.paid || c.adding) return null;
   if (c.lastAddedAt !== null && now - c.lastAddedAt < AFTER_ADD_MS) return null;
   const today = dayKey(c.now);
-  if (s.lastOfferDay === today) return null;
   const offer = (kind: OfferKind, patch: Partial<OfferState> = {}) => ({ kind, patch: { ...patch, lastOfferDay: today } });
+
+  if (c.inTrial && s.premiumUses > s.premiumUsesOffered) {
+    const due =
+      s.trialOfferAt === null ? s.premiumUses >= TRIAL_OFFER_USES : now - s.trialOfferAt >= TRIAL_OFFER_GAP_MS;
+    if (due) return offer("trialUse", { premiumUsesOffered: s.premiumUses, trialOfferAt: now });
+  }
+  if (s.lastOfferDay === today) return null;
 
   if (c.inTrial) {
     if (!s.trialEndingShown && c.trialEndsAt !== null && c.trialEndsAt - now < DAY) {
       return offer("trialEnding", { trialEndingShown: true });
-    }
-    if (s.premiumUses >= 2 && s.premiumUses % 2 === 0 && s.premiumUses !== s.premiumUsesOffered) {
-      return offer("trialUse", { premiumUsesOffered: s.premiumUses });
     }
   }
 
