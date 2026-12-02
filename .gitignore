@@ -148,3 +148,6 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+
+# Claude Code: local lock file
+.claude/scheduled_tasks.lock
