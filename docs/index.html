@@ -1,37 +1,339 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-l="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fi-Track</title>
-  <meta name="description" content="Fi-Track is a personal finance app for tracking income, expenses and funds.">
+  <title>Fi-Track: Money Tracker</title>
+  <meta name="description" content="Know where your money goes. Fi-Track tracks income, spending and savings goals on Android and iPhone: no ads, works offline.">
+  <meta property="og:title" content="Fi-Track: Money Tracker">
+  <meta property="og:description" content="Know where your money goes. Track what comes in and goes out, and save for your goals.">
+  <meta property="og:image" content="icon.png">
+  <link rel="icon" href="icon.png">
   <style>
-    :root { --bg: #ffffff; --text: #1b1c20; --muted: #5f6168; --accent: #1d9e75; --border: #e4e5e8; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #17181c; --text: #eceef2; --muted: #a2a5ad; --border: #2c2e34; } }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    main { max-width: 680px; margin: 0 auto; padding: 48px 16px; }
-    h1 { margin: 0 0 8px; font-size: 2rem; }
-    .tag { color: var(--accent); font-weight: 600; margin: 0 0 24px; }
-    ul { padding-left: 20px; }
-    footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
-    a { color: var(--accent); }
+    :root {
+      --bg: #ffffff; --bg2: #f5f6fa; --text: #0d1220; --muted: #4b5563; --border: #dfe2e8;
+      --primary: #1d2b4f; --primary2: #7383ac; --income: #13795b; --expense: #b94a22; --mint: #7ff0c4;
+      --cta: #1d2b4f; --cta-text: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12141a; --bg2: #1b1e25; --text: #f5f6fa; --muted: #a0a4ad; --border: #31353f;
+        --primary: #7c93c9; --income: #2fbf8f; --expense: #e8734a; --cta: #7ff0c4; --cta-text: #0d1220;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    a { color: var(--primary); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+
+    /* language switch: only the chosen language's spans are shown */
+    html[data-l="en"] body [lang="bg"], html[data-l="bg"] body [lang="en"] { display: none; }
+
+    header { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; color: var(--text); text-decoration: none; }
+    .brand img { width: 36px; height: 36px; border-radius: 9px; }
+    .nav { display: flex; align-items: center; gap: 16px; }
+    .nav > a { color: var(--text); text-decoration: none; font-weight: 600; }
+    .langs button { font: inherit; font-size: .9rem; background: none; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+    .langs button[aria-pressed="true"] { color: var(--text); border-color: var(--text); font-weight: 600; }
+
+    .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; padding: 40px 0 72px; }
+    .eyebrow { color: var(--income); font-weight: 700; letter-spacing: .02em; margin: 0 0 12px; }
+    h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.02em; }
+    .lead { font-size: 1.15rem; color: var(--muted); margin: 0 0 28px; max-width: 34em; }
+    .ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .btn { display: inline-block; padding: 14px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; }
+    .btn-main { background: var(--cta); color: var(--cta-text); }
+    .btn-ghost { border: 1px solid var(--border); color: var(--muted); }
+    .fine { font-size: .9rem; color: var(--muted); margin-top: 14px; }
+
+    /* screenshot carousel: scroll-snap does the swiping, the script only adds arrows and dots */
+    .shots { width: 290px; max-width: 100%; margin: 0 auto; }
+    .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .track::-webkit-scrollbar { display: none; }
+    .track:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+    .track figure { flex: 0 0 100%; margin: 0; scroll-snap-align: start; text-align: center; }
+    .screen { position: relative; border: 8px solid #0d1220; border-radius: 30px; overflow: hidden; background: #0d1220; box-shadow: 0 30px 60px -20px rgba(29,43,79,.45); }
+    .screen img { display: block; width: 100%; height: auto; aspect-ratio: 500 / 1072; }
+    /* two screens in one slide: the second fades in and out over the first */
+    .screen img + img { position: absolute; inset: 0; animation: swap 7s ease-in-out infinite; }
+    @keyframes swap { 0%, 40% { opacity: 0; } 50%, 90% { opacity: 1; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .screen img + img { animation: none; opacity: 0; } }
+    .track figcaption { font-weight: 700; margin: 14px 0 0; }
+    .shot-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; }
+    .shot-nav button { font: inherit; background: none; border: 1px solid var(--border); color: var(--text); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; }
+    .dots { display: flex; gap: 8px; }
+    .shot-nav .dots button { width: 9px; height: 9px; padding: 0; border: 0; background: var(--border); }
+    .shot-nav .dots button[aria-current="true"] { background: var(--primary); width: 22px; border-radius: 99px; }
+
+    section { padding: 64px 0; }
+    section.alt { background: var(--bg2); }
+    h2 { font-size: clamp(1.6rem, 3.5vw, 2.3rem); line-height: 1.2; margin: 0 0 12px; letter-spacing: -.01em; }
+    .sub { color: var(--muted); margin: 0 0 36px; max-width: 40em; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .feat { background: var(--bg); border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+    .feat .ic { font-size: 1.6rem; }
+    .feat h3 { margin: 8px 0 6px; font-size: 1.1rem; }
+    .feat p { margin: 0; color: var(--muted); font-size: .97rem; }
+
+    .numbered .ic { color: var(--income); font-weight: 800; }
+
+    .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 760px; }
+    .plan { background: var(--bg); border: 1px solid var(--border); border-radius: 16px; padding: 26px; }
+    .plan.pro { border: 2px solid var(--income); }
+    .price { font-size: 2rem; font-weight: 800; margin: 4px 0 2px; }
+    .plan ul { padding-left: 20px; margin: 14px 0 0; color: var(--muted); }
+
+    details { border-bottom: 1px solid var(--border); padding: 14px 0; max-width: 760px; }
+    summary { font-weight: 700; cursor: pointer; }
+    details p { color: var(--muted); margin: 8px 0 0; }
+
+    .final { text-align: center; }
+    .final .ctas { justify-content: center; }
+    footer { padding: 28px 0 40px; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--border); }
+    footer a { color: var(--muted); margin-right: 16px; }
+    footer p { margin: 10px 0 0; }
+    /* Gaps still to fill before publishing: shown in red so none slips through. */
+    .todo { color: var(--expense); font-weight: 600; }
+
+    @media (max-width: 820px) {
+      .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 16px; }
+      .grid, .plans { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <h1>Fi-Track</h1>
-    <p class="tag">Personal finance, simply tracked.</p>
-    <p>Fi-Track is a mobile app for keeping track of your own money: record income and expenses, organise them into categories and funds, and see where your money goes with charts and insights.</p>
-    <ul>
-      <li>Add, edit and categorise transactions — works offline and syncs when you're back online</li>
-      <li>Balances per fund (cash, bank accounts, savings)</li>
-      <li>Analytics with filters, category breakdowns and spending insights</li>
-      <li>Budget alerts and daily reminders</li>
-    </ul>
-    <p>You can sign in with your email and password or with your Google account. Your data is private to your account.</p>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./"><img src="icon.png" alt="">Fi-Track</a>
+      <div class="nav">
+        <a href="pricing.html"><span lang="en">Pricing</span><span lang="bg">Цени</span></a>
+        <div class="langs" role="group" aria-label="Language">
+          <button type="button" data-set="bg">BG</button>
+          <button type="button" data-set="en">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="hero">
+      <div>
+        <p class="eyebrow"><span lang="en">Personal finance, simply tracked</span><span lang="bg">Личните финанси, просто</span></p>
+        <h1>
+          <span lang="en">Know where your cash goes.</span>
+          <span lang="bg">Знай къде отиват парите ти.</span>
+        </h1>
+        <p class="lead">
+          <span lang="en">Track what comes in and what goes out, set money aside for your goals, and plan it all together with your partner or friends.</span>
+          <span lang="bg">Следиш какво влиза и какво излиза, заделяш пари за целите си и планираш всичко заедно с партньора или приятелите си.</span>
+        </p>
+        <div class="ctas">
+          <a class="btn btn-main" href="https://fi-track-web.onrender.com/"><span lang="en">Try out Fi-Track now</span><span lang="bg">Пробвай Fi-Track сега</span></a>
+        </div>
+        <p class="fine"><span lang="en">Free, with 10 days of Premium included and no card needed. Android and iOS apps coming soon.</span><span lang="bg">Безплатно, с 10 дни Premium и без карта. Приложенията за Android и iOS идват скоро.</span></p>
+      </div>
+
+      <div class="shots">
+        <div class="track" tabindex="0" aria-label="Fi-Track screenshots">
+          <figure>
+            <div class="screen"><img src="shots/dashboard-en.webp" width="500" height="1072" alt="Dashboard: balance, last 30 days, insights and recent transactions"></div>
+            <figcaption><span lang="en">Your month at a glance</span><span lang="bg">Месецът ти с един поглед</span></figcaption>
+          </figure>
+          <figure>
+            <div class="screen"><img src="shots/add-expense-en.webp" width="500" height="1072" alt="Adding an expense and an income" loading="lazy"><img src="shots/add-income-en.webp" width="500" height="1072" alt="" loading="lazy"></div>
+            <figcaption><span lang="en">Seconds to log, works offline</span><span lang="bg">Секунди за запис, и офлайн</span></figcaption>
+          </figure>
+          <figure>
+            <div class="screen"><img src="shots/goals-en.webp" width="500" height="1072" alt="A savings goal with money set aside" loading="lazy"></div>
+            <figcaption><span lang="en">Set money aside without moving it</span><span lang="bg">Заделяш пари, без да ги местиш</span></figcaption>
+          </figure>
+          <figure>
+            <div class="screen"><img src="shots/report-en.webp" width="500" height="1072" alt="The monthly report: income, spending and changes by category" loading="lazy"></div>
+            <figcaption><span lang="en">A monthly report that talks</span><span lang="bg">Месечен отчет, който казва нещо</span></figcaption>
+          </figure>
+          <figure>
+            <div class="screen"><img src="shots/loans-en.webp" width="500" height="1072" alt="Tracking a loan you owe or money you lent" loading="lazy"></div>
+            <figcaption><span lang="en">Who owes whom</span><span lang="bg">Кой на кого дължи</span></figcaption>
+          </figure>
+          <figure>
+            <div class="screen"><img src="shots/books-en.webp" width="500" height="1072" alt="Books: Personal, a Partner book shared by 2 people, and a Business book" loading="lazy"></div>
+            <figcaption><span lang="en">Keep personal, shared and business money apart</span><span lang="bg">Лични, общи и бизнес пари, отделно</span></figcaption>
+          </figure>
+          <figure>
+            <div class="screen"><img src="shots/share-en.webp" width="500" height="1072" alt="Inviting someone to a book with a link or QR code, and the book's people" loading="lazy"></div>
+            <figcaption><span lang="en">Share a book with your partner or friends</span><span lang="bg">Сподели книга с партньора или приятели</span></figcaption>
+          </figure>
+        </div>
+        <div class="shot-nav">
+          <button type="button" data-step="-1" aria-label="Previous screenshot">‹</button>
+          <div class="dots"></div>
+          <button type="button" data-step="1" aria-label="Next screenshot">›</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="alt">
+    <div class="wrap">
+      <h2><span lang="en">What makes Fi-Track different</span><span lang="bg">С какво Fi-Track е различно</span></h2>
+      <p class="sub"><span lang="en">Most money apps fill your screen with ads. Fi-Track never does.</span><span lang="bg">Повечето приложения за пари те заливат с реклами. Fi-Track никога.</span></p>
+      <div class="grid">
+        <div class="feat"><div class="ic">🎯</div>
+          <h3><span lang="en">Savings goals in seconds</span><span lang="bg">Цели за спестяване за секунди</span></h3>
+          <p><span lang="en">Name it, set the amount, done. Add to a trip or a new phone whenever you like and watch the bar fill up.</span><span lang="bg">Даваш име, слагаш сума и готово. Добавяш за почивка или нов телефон, когато поискаш, и гледаш как лентата се пълни.</span></p></div>
+        <div class="feat"><div class="ic">🔒</div>
+          <h3><span lang="en">No ads, your data stays yours</span><span lang="bg">Без реклами, данните са твои</span></h3>
+          <p><span lang="en">No ads in the free version or in Premium, and we don't sell your data. Delete everything from Settings anytime.</span><span lang="bg">Няма реклами нито в безплатната версия, нито в Premium, и не продаваме данните ти. Изтриваш всичко от Настройки по всяко време.</span></p></div>
+        <div class="feat"><div class="ic">⚡</div>
+          <h3><span lang="en">Seconds to log, works offline</span><span lang="bg">Секунди за запис, и офлайн</span></h3>
+          <p><span lang="en">A few taps: amount, category, fund. No signal? It saves anyway and syncs itself when you're back online, on your phone and on the web.</span><span lang="bg">Няколко докосвания: сума, категория, съхранение. Няма сигнал? Записва се и се синхронизира само, щом връзката се върне, на телефона и в уеба.</span></p></div>
+        <div class="feat"><div class="ic">🤝</div>
+          <h3><span lang="en">Who owes whom</span><span lang="bg">Кой на кого дължи</span></h3>
+          <p><span lang="en">Track loans and money you lent to friends, so nobody forgets, including you.</span><span lang="bg">Следиш заеми и пари, дадени назаем на приятели, за да не забрави никой, включително ти.</span></p></div>
+        <div class="feat"><div class="ic">📊</div>
+          <h3><span lang="en">A monthly report that talks</span><span lang="bg">Месечен отчет, който казва нещо</span></h3>
+          <p><span lang="en">How the month went, where you spend most and what changed, plus alerts for low balance and category limits.</span><span lang="bg">Как мина месецът, къде харчиш най-много и какво се промени, плюс известия за нисък баланс и лимити по категории.</span></p></div>
+        <div class="feat"><div class="ic">🌍</div>
+          <h3><span lang="en">Your language, your currency</span><span lang="bg">Твоят език, твоята валута</span></h3>
+          <p><span lang="en">12 languages and any currency. Switch currency anytime and Fi-Track can convert all your past amounts for you.</span><span lang="bg">12 езика и всяка валута. Сменяш валутата по всяко време и Fi-Track може да преизчисли всички стари суми вместо теб.</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span lang="en">Three things you rarely get together</span><span lang="bg">Три неща, които рядко получаваш заедно</span></h2>
+      <p class="sub"><span lang="en">You can find each of them somewhere. Fi-Track puts all three in one simple app, in the free plan.</span><span lang="bg">Всяко от тях го има някъде. Fi-Track ги събира и трите в едно просто приложение, в безплатния план.</span></p>
+      <div class="grid numbered">
+        <div class="feat"><div class="ic">1</div>
+          <h3><span lang="en">Set money aside without moving it</span><span lang="bg">Заделяш пари, без да ги местиш</span></h3>
+          <p><span lang="en">Reserve part of your cash or bank money for a goal. Each fund shows how much is reserved, so you know what's really free before you spend. Envelope-style budgeting, usually found only in pricey apps.</span><span lang="bg">Запазваш част от кеша или парите в банката за цел. Всяко съхранение показва колко е запазено, така че знаеш колко е наистина свободно, преди да харчиш. Бюджет „по пликове“, какъвто обикновено има само в скъпите приложения.</span></p></div>
+        <div class="feat"><div class="ic">2</div>
+          <h3><span lang="en">No ads, even when free</span><span lang="bg">Без реклами, дори безплатно</span></h3>
+          <p><span lang="en">Many free trackers show ads or charge you to remove them. Fi-Track has none, in any plan.</span><span lang="bg">Много безплатни тракери показват реклами или искат пари, за да ги махнат. Във Fi-Track няма, в нито един план.</span></p></div>
+        <div class="feat"><div class="ic">3</div>
+          <h3><span lang="en">Free sync, even offline</span><span lang="bg">Безплатен синхрон, дори офлайн</span></h3>
+          <p><span lang="en">Some apps charge extra to sync your devices. In Fi-Track it's part of the free plan, and it works without a connection too.</span><span lang="bg">Някои приложения таксуват допълнително синхрона между устройства. Във Fi-Track той е в безплатния план и работи и без връзка.</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap">
+      <h2><span lang="en">Free to keep. Premium if you want more.</span><span lang="bg">Безплатно завинаги. Premium, ако искаш повече.</span></h2>
+      <p class="sub"><span lang="en">Every new account starts with 10 days of Premium, no card needed.</span><span lang="bg">Всеки нов акаунт започва с 10 дни Premium, без карта.</span></p>
+      <div class="plans">
+        <div class="plan">
+          <b><span lang="en">Free</span><span lang="bg">Безплатно</span></b>
+          <div class="price">€0</div>
+          <ul>
+            <li><span lang="en">Unlimited transactions and categories</span><span lang="bg">Неограничени транзакции и категории</span></li>
+            <li><span lang="en">2 books: your Personal one plus one to share, up to 5 people</span><span lang="bg">2 книги: твоята лична и още една за споделяне, до 5 души</span></li>
+            <li><span lang="en">2 funds and 1 savings goal in each book</span><span lang="bg">2 съхранения и 1 цел във всяка книга</span></li>
+            <li><span lang="en">One reminder of each kind, 2 loan trackers</span><span lang="bg">По едно напомняне от вид, 2 тракера за заеми</span></li>
+            <li><span lang="en">Summary for this month, last month and all time</span><span lang="bg">Обобщение за този месец, миналия и за цялото време</span></li>
+            <li><span lang="en">No ads</span><span lang="bg">Без реклами</span></li>
+          </ul>
+        </div>
+        <div class="plan pro">
+          <b>Premium</b>
+          <div class="price">€3.99<small style="font-size:1rem;font-weight:500"> / <span lang="en">month</span><span lang="bg">месец</span></small></div>
+          <span class="fine"><span lang="en">or €37.99 a year</span><span lang="bg">или €37.99 на година</span></span>
+          <ul>
+            <li><span lang="en">3 books: Personal plus two to share, and add more anytime</span><span lang="bg">3 книги: личната и още две за споделяне, а можеш да добавиш още по всяко време</span></li>
+            <li><span lang="en">Unlimited funds, goals, reminders and trackers</span><span lang="bg">Неограничени съхранения, цели, напомняния и тракери</span></li>
+            <li><span lang="en">Every chart and date range</span><span lang="bg">Всички графики и периоди</span></li>
+            <li><span lang="en">All insights and the full monthly report</span><span lang="bg">Всички анализи и пълният месечен отчет</span></li>
+            <li><span lang="en">CSV import</span><span lang="bg">Импорт от CSV</span></li>
+          </ul>
+        </div>
+      </div>
+      <p class="fine"><span lang="en">Prices include VAT. Premium renews automatically until you cancel, and you can cancel anytime. See the <a href="terms.html">Terms of Use</a> and <a href="pricing.html">full pricing</a>.</span><span lang="bg">Цените са с включено ДДС. Premium се подновява автоматично, докато не го прекратите, а можете да го прекратите по всяко време. Вижте <a href="terms.html">Общите условия</a> и <a href="pricing.html">всички цени</a>.</span></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span lang="en">Questions</span><span lang="bg">Въпроси</span></h2>
+      <details><summary><span lang="en">Do I need to connect my bank?</span><span lang="bg">Трябва ли да свържа банката си?</span></summary>
+        <p><span lang="en">No. You enter what you spend and earn yourself, or import a CSV.</span><span lang="bg">Не. Въвеждаш сам какво харчиш и печелиш или импортираш CSV.</span></p></details>
+      <details><summary><span lang="en">Can I use it on more than one device?</span><span lang="bg">Мога ли да го ползвам на няколко устройства?</span></summary>
+        <p><span lang="en">Yes. Sign in from any phone or computer and everything stays in sync. Android and iOS apps are coming soon, with the same account.</span><span lang="bg">Да. Влизаш от всеки телефон или компютър и всичко остава синхронизирано. Приложенията за Android и iOS идват скоро, със същия акаунт.</span></p></details>
+      <details><summary><span lang="en">What happens after the 10-day trial?</span><span lang="bg">Какво става след 10-те дни пробен период?</span></summary>
+        <p><span lang="en">You carry on with the free plan and nothing is charged. All your transactions stay; you just choose which reminders to keep within the free limits.</span><span lang="bg">Продължаваш с безплатния план и нищо не се таксува. Всички транзакции остават, само избираш кои напомняния да запазиш в безплатните лимити.</span></p></details>
+      <details><summary><span lang="en">Who can see my data?</span><span lang="bg">Кой вижда данните ми?</span></summary>
+        <p><span lang="en">Only you. We don't show ads or sell data, and you can delete your account and all data from Settings. See the <a href="privacy.html">privacy policy</a>.</span><span lang="bg">Само ти. Не показваме реклами и не продаваме данни, а акаунта и всички данни изтриваш от Настройки. Виж <a href="privacy.html">политиката за поверителност</a>.</span></p></details>
+    </div>
+  </section>
+
+  <section class="alt final">
+    <div class="wrap">
+      <h2><span lang="en">Payday shouldn't be a mystery by the 20th.</span><span lang="bg">Заплатата не бива да е мистерия до 20-ти.</span></h2>
+      <p class="sub" style="margin-left:auto;margin-right:auto"><span lang="en">Start today. Setup takes less than a minute.</span><span lang="bg">Започни още днес. Настройката отнема по-малко от минута.</span></p>
+      <div class="ctas"><a class="btn btn-main" href="https://fi-track-web.onrender.com/"><span lang="en">Try out Fi-Track now</span><span lang="bg">Пробвай Fi-Track сега</span></a></div>
+      <p class="fine"><span lang="en">Android and iOS apps coming soon.</span><span lang="bg">Приложенията за Android и iOS идват скоро.</span></p>
+    </div>
+  </section>
+
+  <div class="wrap">
     <footer>
-      <a href="privacy.html">Privacy Policy</a>
+      <a href="pricing.html"><span lang="en">Pricing</span><span lang="bg">Цени</span></a>
+      <a href="refund.html"><span lang="en">Refund Policy</span><span lang="bg">Връщане на пари</span></a>
+      <a href="terms.html"><span lang="en">Terms of Use</span><span lang="bg">Общи условия</span></a>
+      <a href="privacy.html"><span lang="en">Privacy Policy</span><span lang="bg">Поверителност</span></a>
+      <a href="privacy-play.html"><span lang="en">Privacy (Android app)</span><span lang="bg">Поверителност (Android)</span></a>
+      <a href="delete-account.html"><span lang="en">Delete account</span><span lang="bg">Изтриване на акаунт</span></a>
+      <span>© 2026 Fi-Track</span>
+      <p><span lang="en">Provided by</span><span lang="bg">Предоставя се от</span> <span lang="en">Palachinkata EOOD, Topola 34, ap. 6, Varna, Bulgaria</span><span lang="bg">„Палачинката“ ЕООД, гр. Варна, Топола 34, ап. 6, България</span> · <span lang="en">UIC</span><span lang="bg">ЕИК</span> 208348651 · <span lang="en">VAT no.</span><span lang="bg">ДДС №</span> BG208348651 · <a href="mailto:peev.frml@gmail.com">peev.frml@gmail.com</a></p>
     </footer>
-  </main>
+  </div>
+
+  <script>
+    // ?lang=bg|en wins (for ads per audience), then the saved choice, then the browser language
+    const titles = { en: 'Fi-Track: Money Tracker', bg: 'Fi-Track: лични финанси' };
+    function setLang(l, save) {
+      document.documentElement.lang = l;
+      document.documentElement.dataset.l = l;
+      document.title = titles[l];
+      document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.set === l));
+      if (save) try { localStorage.setItem('fitrack-lang', l); } catch (e) {}
+    }
+    let saved = null;
+    try { saved = localStorage.getItem('fitrack-lang'); } catch (e) {}
+    const q = new URLSearchParams(location.search).get('lang');
+    const pick = [q, saved, (navigator.language || '').slice(0, 2)].find(l => l in titles) || 'en';
+    setLang(pick, false);
+    document.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.set, true)));
+
+    // carousel: dots follow the scroll position, arrows and dots scroll to a slide
+    const track = document.querySelector('.track');
+    const slides = [...track.children];
+    const dots = slides.map((_, i) => {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.setAttribute('aria-label', 'Screenshot ' + (i + 1));
+      d.addEventListener('click', () => go(i));
+      document.querySelector('.dots').append(d);
+      return d;
+    });
+    const current = () => Math.round(track.scrollLeft / track.clientWidth);
+    // animated by hand: browsers skip smooth scrolling when "reduce motion" is on,
+    // but a short slide the visitor asked for by clicking is fine
+    let anim = 0;
+    const go = i => {
+      const from = track.scrollLeft, to = ((i + slides.length) % slides.length) * track.clientWidth, start = performance.now();
+      cancelAnimationFrame(anim);
+      track.style.scrollSnapType = 'none'; // snapping would fight the animation
+      const step = now => {
+        const p = Math.min((now - start) / 400, 1);
+        track.scrollLeft = from + (to - from) * (1 - Math.pow(1 - p, 3)); // ease-out
+        if (p < 1) anim = requestAnimationFrame(step); else track.style.scrollSnapType = '';
+      };
+      anim = requestAnimationFrame(step);
+    };
+    const mark = () => dots.forEach((d, i) => d.setAttribute('aria-current', i === current()));
+    track.addEventListener('scroll', mark, { passive: true });
+    document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => go(current() + +b.dataset.step)));
+    mark();
+  </script>
 </body>
 </html>
