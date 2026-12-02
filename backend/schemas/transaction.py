@@ -47,6 +47,8 @@ class TransactionOut(BaseModel):
     created_at: datetime
     client_generated_id: uuid.UUID
     goal_id: uuid.UUID | None = None
+    created_by: uuid.UUID | None = None
+    updated_by: uuid.UUID | None = None
 
 
 class TransactionChanges(BaseModel):

@@ -10,6 +10,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from models.category import Category, CategoryType
+from models.fund_category import FundCategory
 
 UNASSIGNED = "Unassigned"
 
@@ -39,8 +40,16 @@ SHARED_CATEGORIES = [
 ]
 
 
-def add_default_categories(db: Session, user_id: uuid.UUID) -> None:
-    """Gives a new user their own editable copy of the defaults (no commit).
-    Stored in English; the app shows untouched defaults in the user's
-    language (mobile/constants/defaultNames.ts)."""
-    db.add_all(Category(user_id=user_id, **entry) for entry in DEFAULT_CATEGORIES)
+def seed_book(db: Session, book_id: uuid.UUID, user_id: uuid.UUID, currency: str) -> None:
+    """Fills a new book with the starting funds and its own editable copy of
+    the default categories (no commit). Stored in English; the app shows
+    untouched defaults in the user's language (mobile/constants/defaultNames.ts)."""
+    db.add_all(
+        [
+            FundCategory(book_id=book_id, user_id=user_id, name="Cash", currency=currency,
+                         icon="cash-outline", color="#1D9E75"),
+            FundCategory(book_id=book_id, user_id=user_id, name=UNASSIGNED, currency=currency,
+                         icon="help-circle-outline", color="#5F5E5A"),
+        ]
+    )
+    db.add_all(Category(book_id=book_id, user_id=user_id, **entry) for entry in DEFAULT_CATEGORIES)

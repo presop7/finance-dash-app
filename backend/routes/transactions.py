@@ -7,7 +7,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
+from books import current_book
 from database import get_db
+from models.book import Book
 from models.category import Category
 from models.fund_category import FundCategory
 from models.goal import Goal
@@ -26,47 +28,43 @@ from schemas.transaction import (
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
-def _assert_fund_category_owned(
-    db: Session, fund_category_id: uuid.UUID, current_user: User
-) -> None:
-    fund_category = (
-        db.query(FundCategory)
-        .filter(FundCategory.id == fund_category_id, FundCategory.user_id == current_user.id)
+def _assert_fund_in_book(db: Session, fund_category_id: uuid.UUID, book: Book) -> None:
+    if (
+        db.query(FundCategory.id)
+        .filter(FundCategory.id == fund_category_id, FundCategory.book_id == book.id)
         .first()
-    )
-    if fund_category is None:
+        is None
+    ):
         raise HTTPException(status_code=404, detail="Fund category not found")
 
 
-def _assert_category_accessible(db: Session, category_id: uuid.UUID, current_user: User) -> None:
-    category = (
-        db.query(Category)
-        .filter(
-            Category.id == category_id,
-            or_(Category.user_id == current_user.id, Category.user_id.is_(None)),
-        )
-        .first()
-    )
-    if category is None:
+def _category_in_book(book: Book):
+    # The book's own categories, plus the shared "Unassigned" ones.
+    return or_(Category.book_id == book.id, Category.book_id.is_(None))
+
+
+def _assert_category_in_book(db: Session, category_id: uuid.UUID, book: Book) -> None:
+    if db.query(Category.id).filter(Category.id == category_id, _category_in_book(book)).first() is None:
         raise HTTPException(status_code=404, detail="Category not found")
 
 
-def _assert_goal_owned(db: Session, goal_id: uuid.UUID | None, current_user: User) -> None:
+def _assert_goal_in_book(db: Session, goal_id: uuid.UUID | None, book: Book) -> None:
     if goal_id is None:
         return
-    if db.query(Goal.id).filter(Goal.id == goal_id, Goal.user_id == current_user.id).first() is None:
+    if db.query(Goal.id).filter(Goal.id == goal_id, Goal.book_id == book.id).first() is None:
         raise HTTPException(status_code=404, detail="Goal not found")
 
 
-def _get_owned_transaction(
-    db: Session, transaction_id: uuid.UUID, current_user: User
-) -> Transaction:
-    transaction = (
+def _in_book(db: Session, book: Book):
+    return (
         db.query(Transaction)
         .join(FundCategory, Transaction.fund_category_id == FundCategory.id)
-        .filter(Transaction.id == transaction_id, FundCategory.user_id == current_user.id)
-        .first()
+        .filter(FundCategory.book_id == book.id)
     )
+
+
+def _get_book_transaction(db: Session, transaction_id: uuid.UUID, book: Book) -> Transaction:
+    transaction = _in_book(db, book).filter(Transaction.id == transaction_id).first()
     if transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
     return transaction
@@ -77,12 +75,13 @@ def create_transaction(
     payload: TransactionCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    _assert_fund_category_owned(db, payload.fund_category_id, current_user)
-    _assert_category_accessible(db, payload.category_id, current_user)
-    _assert_goal_owned(db, payload.goal_id, current_user)
+    _assert_fund_in_book(db, payload.fund_category_id, book)
+    _assert_category_in_book(db, payload.category_id, book)
+    _assert_goal_in_book(db, payload.goal_id, book)
 
-    transaction = Transaction(**payload.model_dump())
+    transaction = Transaction(**payload.model_dump(), created_by=current_user.id)
     db.add(transaction)
     try:
         db.commit()
@@ -101,6 +100,7 @@ def bulk_create_transactions(
     payload: TransactionBulkCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
     rows = payload.transactions
 
@@ -112,7 +112,7 @@ def bulk_create_transactions(
         fc.id
         for fc in db.query(FundCategory.id).filter(
             FundCategory.id.in_(fund_category_ids),
-            FundCategory.user_id == current_user.id,
+            FundCategory.book_id == book.id,
         )
     }
 
@@ -121,7 +121,7 @@ def bulk_create_transactions(
         c.id
         for c in db.query(Category.id).filter(
             Category.id.in_(category_ids),
-            or_(Category.user_id == current_user.id, Category.user_id.is_(None)),
+            _category_in_book(book),
         )
     }
 
@@ -154,7 +154,7 @@ def bulk_create_transactions(
             continue
         seen_ids.add(row.client_generated_id)
         # Imports never link goals.
-        to_insert.append(Transaction(**row.model_dump(exclude={"goal_id"})))
+        to_insert.append(Transaction(**row.model_dump(exclude={"goal_id"}), created_by=current_user.id))
 
     db.add_all(to_insert)
     db.commit()
@@ -171,22 +171,18 @@ def list_transaction_changes(
     since: datetime,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
     """Transactions added or edited after `since`, and ids deleted after it.
     The app passes back `server_time` minus a safety margin next time: a
     change committed while this read ran is then picked up on the next sync
     (repeats are harmless)."""
     server_time = db.execute(select(func.now())).scalar_one()
-    changed = (
-        db.query(Transaction)
-        .join(FundCategory, Transaction.fund_category_id == FundCategory.id)
-        .filter(FundCategory.user_id == current_user.id, Transaction.updated_at > since)
-        .all()
-    )
+    changed = _in_book(db, book).filter(Transaction.updated_at > since).all()
     deleted = [
         row.id
         for row in db.query(DeletedTransaction.id).filter(
-            DeletedTransaction.user_id == current_user.id, DeletedTransaction.deleted_at > since
+            DeletedTransaction.book_id == book.id, DeletedTransaction.deleted_at > since
         )
     ]
     return TransactionChanges(transactions=changed, deleted_ids=deleted, server_time=server_time)
@@ -196,13 +192,9 @@ def list_transaction_changes(
 def list_transactions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    return (
-        db.query(Transaction)
-        .join(FundCategory, Transaction.fund_category_id == FundCategory.id)
-        .filter(FundCategory.user_id == current_user.id)
-        .all()
-    )
+    return _in_book(db, book).all()
 
 
 @router.get("/{transaction_id}", response_model=TransactionOut)
@@ -210,8 +202,9 @@ def get_transaction(
     transaction_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    return _get_owned_transaction(db, transaction_id, current_user)
+    return _get_book_transaction(db, transaction_id, book)
 
 
 @router.patch("/{transaction_id}", response_model=TransactionOut)
@@ -220,17 +213,19 @@ def update_transaction(
     payload: TransactionUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    transaction = _get_owned_transaction(db, transaction_id, current_user)
+    transaction = _get_book_transaction(db, transaction_id, book)
     data = payload.model_dump(exclude_unset=True)
     if "fund_category_id" in data:
-        _assert_fund_category_owned(db, data["fund_category_id"], current_user)
+        _assert_fund_in_book(db, data["fund_category_id"], book)
     if "category_id" in data:
-        _assert_category_accessible(db, data["category_id"], current_user)
+        _assert_category_in_book(db, data["category_id"], book)
     if "goal_id" in data:
-        _assert_goal_owned(db, data["goal_id"], current_user)
+        _assert_goal_in_book(db, data["goal_id"], book)
     for field, value in data.items():
         setattr(transaction, field, value)
+    transaction.updated_by = current_user.id
     db.commit()
     db.refresh(transaction)
     return transaction
@@ -241,7 +236,7 @@ def delete_transaction(
     transaction_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    transaction = _get_owned_transaction(db, transaction_id, current_user)
-    db.delete(transaction)
+    db.delete(_get_book_transaction(db, transaction_id, book))
     db.commit()

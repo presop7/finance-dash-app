@@ -1,3 +1,4 @@
+from models.book import Book, BookInvite, BookMember
 from models.category import Category, CategoryType
 from models.fund_category import FundCategory
 from models.goal import Goal, GoalAllocation
@@ -7,6 +8,9 @@ from models.user import User
 
 __all__ = [
     "User",
+    "Book",
+    "BookMember",
+    "BookInvite",
     "PushSubscription",
     "FundCategory",
     "Goal",

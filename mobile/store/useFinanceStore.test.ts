@@ -21,6 +21,14 @@ let mockNextId = 0;
 let mockHolding = false;
 let mockHeld: (() => void)[] = [];
 let mockLoseNextCreate = false;
+// The book each request went to (X-Book-Id; null = Personal).
+const mockBook = (): string | null => require("../services/api").requestBook();
+const mockBooks = [
+  { id: "personal-id", name: "Personal", color: null, currency: "BGN", is_personal: true, role: "owner",
+    owner_name: "A", member_count: 1, read_only: false, joined_at: "2026-01-01T00:00:00Z" },
+  { id: "home", name: "Home", color: "#1D9E75", currency: "EUR", is_personal: false, role: "owner",
+    owner_name: "A", member_count: 2, read_only: false, joined_at: "2026-02-01T00:00:00Z" },
+];
 
 const mockRespond = () =>
   mockHolding ? new Promise<void>((resolve) => mockHeld.push(resolve)) : Promise.resolve();
@@ -28,11 +36,12 @@ const mockRespond = () =>
 jest.mock("../services/financeApi", () => ({
   financeApi: {
     createTransaction: async (body: any) => {
+      const book = mockBook();
       await mockRespond();
       if ([...mockServer.values()].some((t) => t.client_generated_id === body.client_generated_id)) {
         throw new (require("../services/api").ApiError)(409, "exists");
       }
-      const row = { ...body, id: `server-${++mockNextId}`, amount: String(body.amount) };
+      const row = { ...body, id: `server-${++mockNextId}`, amount: String(body.amount), book };
       mockServer.set(row.id, row);
       if (mockLoseNextCreate) {
         mockLoseNextCreate = false;
@@ -57,9 +66,12 @@ jest.mock("../services/financeApi", () => ({
       return [...mockServer.values()];
     },
     listTransactionChanges: async () => {
+      const book = mockBook();
       await mockRespond();
-      return { transactions: [...mockServer.values()], deleted_ids: [], server_time: new Date().toISOString() };
+      const rows = [...mockServer.values()].filter((t: any) => (t.book ?? null) === book);
+      return { transactions: rows, deleted_ids: [], server_time: new Date().toISOString() };
     },
+    listBooks: async () => ({ books: mockBooks, limit: 3 }),
     listGoals: async () => [],
     getMe: async () => ({
       id: "user-1",
@@ -109,7 +121,15 @@ beforeEach(async () => {
   mockHolding = false;
   mockHeld = [];
   mockLoseNextCreate = false;
-  useFinanceStore.setState({ transactions: [], pendingOps: [], isConnected: true });
+  useFinanceStore.setState({
+    transactions: [],
+    pendingOps: [],
+    isConnected: true,
+    activeBookId: null,
+    bookCache: {},
+    books: [],
+    transactionsSyncedAt: null,
+  });
 });
 
 test("add shows up instantly, then syncs in the background", async () => {
@@ -288,4 +308,71 @@ test("goals and categories change on screen at once, offline too; deleting an un
   expect(store().expenseCategories.map((c) => c.id)).toEqual([catId]);
   expect(store().entityOps).toMatchObject([{ entity: "category", action: "create", id: catId }]);
   useFinanceStore.setState({ isConnected: true, entityOps: [] });
+});
+
+// ---- Books ----
+
+test("a change made offline in a book reaches that book after switching away", async () => {
+  useFinanceStore.setState({ books: mockBooks as any });
+  store().switchBook("home");
+  await releaseAll();
+  expect(store().settings.currency).toBe("EUR");
+
+  store().setConnected(false);
+  await store().addTransaction(fields("Groceries"));
+  expect(store().pendingOps[0].bookId).toBe("home");
+
+  store().switchBook(null); // back to Personal, still offline
+  await releaseAll();
+  expect(store().transactions).toEqual([]);
+  expect(store().settings.currency).toBe("BGN");
+
+  store().setConnected(true); // syncs the queue
+  await releaseAll();
+  expect(store().pendingOps).toEqual([]);
+  const [row] = [...mockServer.values()] as any[];
+  expect(row).toMatchObject({ title: "Groceries", book: "home", currency: "EUR" });
+  expect(store().transactions).toEqual([]); // Personal stays clean
+
+  // Home's copy got the server row in place of the placeholder: one row, synced.
+  const cached = store().bookCache.home.transactions!;
+  expect(cached).toHaveLength(1);
+  expect(cached[0]).toMatchObject({ id: row.id, title: "Groceries" });
+  expect(cached[0].isPending).toBeUndefined();
+
+  store().switchBook("home");
+  await releaseAll();
+  expect(store().transactions.map((t) => t.id)).toEqual([row.id]);
+});
+
+test("the open book disappearing (deleted, or removed from it) opens Personal", async () => {
+  useFinanceStore.setState({ books: mockBooks as any });
+  store().switchBook("home");
+  await releaseAll();
+  mockBooks.splice(1, 1);
+  try {
+    await store().hydrate();
+    await releaseAll();
+    expect(store().activeBookId).toBeNull();
+  } finally {
+    mockBooks.push({ ...mockBooks[0], id: "home", name: "Home", currency: "EUR", is_personal: false });
+  }
+});
+
+test("saved data from before books becomes Personal's; books are saved apart", () => {
+  const { merge, partialize } = useFinanceStore.persist.getOptions() as any;
+  const legacy = { transactions: [{ ...fields("Old"), id: "t1", date: "2026-09-01T10:00:00.000Z" }] };
+  const restored = merge(legacy, store());
+  expect(restored.activeBookId).toBeNull();
+  expect(restored.transactions[0].date).toBeInstanceOf(Date);
+  expect(restored.transactions.map((t: any) => t.title)).toEqual(["Old"]);
+
+  // Saved again: the book data lives per book, nothing left at the top level.
+  const saved = JSON.parse(JSON.stringify(partialize({ ...restored, activeBookId: "home" })));
+  expect(saved.transactions).toBeUndefined();
+  expect(saved.bookCache.home.transactions.map((t: any) => t.title)).toEqual(["Old"]);
+  const back = merge(saved, store());
+  expect(back.activeBookId).toBe("home");
+  expect(back.transactions[0].date).toBeInstanceOf(Date);
+  expect(back.bookCache.home).toBeUndefined(); // the open one isn't kept twice
 });

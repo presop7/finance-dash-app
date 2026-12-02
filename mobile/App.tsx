@@ -70,6 +70,7 @@ import { useDailyReminderSync } from "./hooks/useDailyReminderSync";
 
 // Explanation dialog for the offline / failed-sync status bar
 import { alertAsync, confirmAsyncWithLabel } from "./utils/confirm";
+import { bookError, bookName } from "./utils/books";
 import { txProblems } from "./utils/categorySort";
 import WebDialogHost from "./components/WebDialogHost";
 import BackExitHint from "./components/BackExitHint";
@@ -615,6 +616,7 @@ function AppContent() {
   useAlertsMonitor();
   useDailyReminderSync();
   useTutorialAutoStart();
+  useJoinFromLink();
 
   // The "nothing added in a while" tip's button opens the new-transaction form.
   useEffect(() => {
@@ -753,6 +755,47 @@ function AppContent() {
       <TutorialOverlay host="app" />
     </View>
   );
+}
+
+// An invite link opened on the web (…/?join=TOKEN): the token is kept
+// through signing in (also a Google sign-in, which leaves the page), then
+// used once the account's data has loaded. On the phone apps invites are
+// pasted in Settings → Books until store links can open the app.
+const JOIN_KEY = "fitrack.pendingJoin";
+if (Platform.OS === "web" && typeof window !== "undefined") {
+  const token = new URLSearchParams(window.location.search).get("join");
+  if (token) {
+    try {
+      localStorage.setItem(JOIN_KEY, token);
+    } catch {
+      // Storage blocked: the link just doesn't join.
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("join");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }
+}
+
+function useJoinFromLink() {
+  const userId = useAuthStore((s) => s.session?.user.id);
+  const status = useFinanceStore((s) => s.status);
+  const { t } = useTranslation();
+  useEffect(() => {
+    if (Platform.OS !== "web" || !userId || status !== "loaded") return;
+    let token: string | null = null;
+    try {
+      token = localStorage.getItem(JOIN_KEY);
+      localStorage.removeItem(JOIN_KEY);
+    } catch {
+      return;
+    }
+    if (!token) return;
+    useFinanceStore
+      .getState()
+      .joinBook(token)
+      .then((book) => alertAsync(t("books.joinedTitle", { name: bookName(book, t) }), t("books.joinedMessage")))
+      .catch((err) => alertAsync(t("books.joinFailed"), bookError(err, t)));
+  }, [userId, status, t]);
 }
 
 // Starts the app tour once for a brand-new account: signed in, named (the

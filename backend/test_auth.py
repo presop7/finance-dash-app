@@ -70,7 +70,7 @@ def demo():
     assert _accepts(_token()), "valid token rejected"
     assert not _accepts(_token(drop=["exp"])), "token without exp would never expire"
     assert not _accepts(_token(drop=["sub"])), "token without sub"
-    assert not _accepts(_token(exp=int(time.time()) - 10)), "expired token"
+    assert not _accepts(_token(exp=int(time.time()) - 120)), "expired token (past the 60 s clock leeway)"
     assert not _accepts(_token(iss="https://evil.supabase.co/auth/v1")), "foreign issuer"
     assert not _accepts(_token(aud="anon")), "wrong audience"
     assert not _accepts(_token(key=OTHER_KEY)), "signed by someone else's key"

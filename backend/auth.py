@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
-from default_categories import add_default_categories
-from models.fund_category import FundCategory
+from default_categories import seed_book
+from models.book import Book, BookMember
 from models.user import User
 
 JWKS_URL = f"{settings.SUPABASE_URL}/auth/v1/.well-known/jwks.json"
@@ -32,6 +32,9 @@ def get_current_user(
             issuer=f"{settings.SUPABASE_URL}/auth/v1",
             # PyJWT only checks exp if it's present — a token without one would never expire.
             options={"require": ["exp", "iat", "sub", "aud", "iss"]},
+            # A server clock a little behind Supabase's would otherwise see a
+            # fresh token as issued in the future (iat) and refuse it.
+            leeway=60,
         )
     except jwt.PyJWTError:
         raise HTTPException(
@@ -60,26 +63,11 @@ def get_current_user(
         db.add(user)
         try:
             db.flush()
-
-            db.add_all(
-                [
-                    FundCategory(
-                        user_id=user.id,
-                        name="Cash",
-                        currency="EUR",
-                        icon="cash-outline",
-                        color="#1D9E75",
-                    ),
-                    FundCategory(
-                        user_id=user.id,
-                        name="Unassigned",
-                        currency="EUR",
-                        icon="help-circle-outline",
-                        color="#5F5E5A",
-                    ),
-                ]
-            )
-            add_default_categories(db, user.id)
+            book = Book(name="Personal", currency="EUR", owner_id=user.id, is_personal=True)
+            db.add(book)
+            db.flush()
+            db.add(BookMember(book_id=book.id, user_id=user.id, role="owner"))
+            seed_book(db, book.id, user.id, "EUR")
             db.commit()
         except IntegrityError:
             # Lost a race with a concurrent request auto-provisioning the same
