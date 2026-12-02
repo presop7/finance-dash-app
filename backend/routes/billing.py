@@ -248,6 +248,60 @@ def _paddle_refund(db: Session, adjustment: dict) -> None:
         db.commit()
 
 
+def _switchable(db: Session, user: User) -> Subscription:
+    """The user's current Paddle subscription, if it isn't yearly already."""
+    if not (settings.PADDLE_API_KEY and settings.PADDLE_PRICE_YEARLY):
+        raise _not_configured()
+    sub = (
+        db.query(Subscription)
+        .filter_by(user_id=user.id, source="paddle")
+        .filter(Subscription.product_id.is_distinct_from(billing.BOOK_SLOT))
+        .filter(Subscription.status.in_(("active", "canceled", "grace")))
+        .order_by(Subscription.updated_at.desc())
+        .first()
+    )
+    if sub is None:
+        raise HTTPException(status_code=404, detail={"code": "no_subscription"})
+    if sub.product_id == settings.PADDLE_PRICE_YEARLY:
+        raise HTTPException(status_code=409, detail={"code": "already_yearly"})
+    return sub
+
+
+@router.get("/paddle/switch")
+def paddle_switch_preview(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """What switching to yearly costs now (Paddle's own numbers)."""
+    sub = _switchable(db, user)
+    try:
+        data = billing.paddle_switch(sub.external_id, settings.PADDLE_PRICE_YEARLY, sub.status == "canceled", preview=True)
+    except billing.BillingError as exc:
+        logger.warning("paddle switch preview failed: %s", exc)
+        raise HTTPException(status_code=502)
+    totals = ((data.get("immediate_transaction") or {}).get("details") or {}).get("totals") or {}
+    return {
+        "amount": totals.get("grand_total"),  # lowest unit, e.g. cents
+        "currency": totals.get("currency_code") or data.get("currency_code"),
+        "ends_at": (data.get("current_billing_period") or {}).get("ends_at"),
+    }
+
+
+@router.post("/paddle/switch", response_model=UserOut)
+def paddle_switch(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Switch to yearly now; Paddle charges the saved payment method."""
+    sub = _switchable(db, user)
+    try:
+        data = billing.paddle_switch(sub.external_id, settings.PADDLE_PRICE_YEARLY, sub.status == "canceled", preview=False)
+    except billing.BillingError as exc:
+        logger.warning("paddle switch failed: %s", exc)
+        raise HTTPException(status_code=402, detail={"code": "switch_failed"})
+    # Saved now (the webhook says the same a moment later).
+    state = billing.from_paddle(data)
+    raw = {"customer_id": data.get("customer_id"), "status": data.get("status"), "event_type": "switch"}
+    billing.save(db, user.id, "paddle", sub.external_id, state, raw)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 @router.post("/paddle/portal")
 def paddle_portal(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """A link to Paddle's page for managing the subscription (card, cancel)."""

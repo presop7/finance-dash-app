@@ -289,5 +289,34 @@ rent_owner = ok(call("GET", "/books", ben))
 assert {b["name"]: b["role"] for b in rent_owner["books"]} == {"Personal": "owner", "Work": "owner"}
 assert ok(call("GET", "/fund_categories", ben, work["id"])), "Work keeps its data"
 
+# ---- Paddle: monthly -> yearly (Paddle faked) ----
+from config import settings
+settings.PADDLE_API_KEY, settings.PADDLE_PRICE_YEARLY = "pdl_sdbx_x", "pri_year"
+dan = make_user("dan")
+end_month = now + timedelta(days=20)
+billing.save(db, dan.id, "paddle", "sub_dan", {"status": "canceled", "expires_at": end_month, "product_id": "pri_month"},
+             {"customer_id": "ctm_1"})
+db.commit()
+sent = []
+year_end = (now + timedelta(days=365)).isoformat()
+def fake_paddle(method, path, payload):
+    sent.append((method, path, payload))
+    if path.endswith("/preview"):
+        return {"immediate_transaction": {"details": {"totals": {"grand_total": "3400", "currency_code": "EUR"}}},
+                "current_billing_period": {"ends_at": year_end}}
+    return {"id": "sub_dan", "status": "active", "customer_id": "ctm_1", "scheduled_change": None,
+            "current_billing_period": {"ends_at": year_end}, "items": [{"price": {"id": "pri_year"}}]}
+real_paddle_api, billing.paddle_api = billing.paddle_api, fake_paddle
+preview = ok(call("GET", "/billing/paddle/switch", dan))
+assert preview == {"amount": "3400", "currency": "EUR", "ends_at": year_end}, preview
+assert sent[-1][1] == "/subscriptions/sub_dan/preview" and sent[-1][2]["scheduled_change"] is None, "cancellation dropped"
+assert sent[-1][2]["items"] == [{"price_id": "pri_year", "quantity": 1}] and sent[-1][2]["proration_billing_mode"] == "prorated_immediately"
+me = ok(call("POST", "/billing/paddle/switch", dan))
+assert me["premium_until"].startswith(year_end[:10]), me["premium_until"]
+assert code(call("GET", "/billing/paddle/switch", dan)) == "already_yearly"
+assert code(call("GET", "/billing/paddle/switch", cat)) == "no_subscription"
+billing.paddle_api = real_paddle_api
+print("paddle switch to yearly passed")
+
 db.close()
 print("books: all checks passed")

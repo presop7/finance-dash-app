@@ -143,6 +143,10 @@ export const financeApi = {
   verifyApplePurchase: (signedTransaction: string) =>
     api.post<ApiUser>("/billing/apple/verify", { signed_transaction: signedTransaction }),
   paddlePortal: () => api.post<{ url: string }>("/billing/paddle/portal", {}),
+  // Monthly -> yearly on Paddle: GET = what it costs now, POST = do it.
+  paddleSwitchQuote: () =>
+    api.get<{ amount: string | null; currency: string | null; ends_at: string | null }>("/billing/paddle/switch"),
+  paddleSwitch: () => api.post<ApiUser>("/billing/paddle/switch", {}),
   updateSettings: (body: ApiUserSettingsUpdate) => api.patch<ApiUser>("/auth/me", body),
   convertCurrency: (body: { from_currency: string; to_currency: string; rate: number }) =>
     api.post<ApiUser>("/auth/me/convert-currency", body),

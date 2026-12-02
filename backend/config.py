@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # Paddle (web): webhook URL .../billing/paddle/webhook
     PADDLE_WEBHOOK_SECRET: str = ""
     PADDLE_API_KEY: str = ""
+    # The yearly price a monthly subscriber can switch to (POST /billing/paddle/switch).
+    PADDLE_PRICE_YEARLY: str = ""
     # Paddle price id (pri_...) of the one-time book slot.
     PADDLE_PRICE_BOOK_SLOT: str = ""
     # The Play test version's backend sets this: only users with dev_access

@@ -288,15 +288,36 @@ def paddle_api_base(key: str) -> str:
     raise RuntimeError("PADDLE_API_KEY must start with pdl_sdbx_ (sandbox) or pdl_live_ (live)")
 
 
-def paddle_portal_url(customer_id: str, subscription_id: str) -> str:
-    base = paddle_api_base(settings.PADDLE_API_KEY)
-    data = _http(
-        "POST",
-        f"{base}/customers/{urllib.parse.quote(customer_id, safe='')}/portal-sessions",
-        json.dumps({"subscription_ids": [subscription_id]}).encode(),
+def paddle_api(method: str, path: str, payload: dict) -> dict:
+    return _http(
+        method,
+        paddle_api_base(settings.PADDLE_API_KEY) + path,
+        json.dumps(payload).encode(),
         {"Authorization": f"Bearer {settings.PADDLE_API_KEY}", "Content-Type": "application/json"},
+    )["data"]
+
+
+def paddle_portal_url(customer_id: str, subscription_id: str) -> str:
+    data = paddle_api(
+        "POST", f"/customers/{urllib.parse.quote(customer_id, safe='')}/portal-sessions",
+        {"subscription_ids": [subscription_id]},
     )
-    return data["data"]["urls"]["general"]["overview"]
+    return data["urls"]["general"]["overview"]
+
+
+def paddle_switch(subscription_id: str, price_id: str, undo_cancel: bool, preview: bool) -> dict:
+    """Monthly -> yearly, now: Paddle credits the unused part of the month
+    and the year starts today (changing the cycle always restarts it).
+    A scheduled cancellation is dropped: switching means staying."""
+    payload = {
+        "items": [{"price_id": price_id, "quantity": 1}],
+        "proration_billing_mode": "prorated_immediately",
+        "on_payment_failure": "prevent_change",
+    }
+    if undo_cancel:
+        payload["scheduled_change"] = None
+    path = f"/subscriptions/{urllib.parse.quote(subscription_id, safe='')}"
+    return paddle_api("PATCH", path + ("/preview" if preview else ""), payload)
 
 
 # ---- Saving ----

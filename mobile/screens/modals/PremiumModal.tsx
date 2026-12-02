@@ -12,7 +12,7 @@ import { useThemeColors, getThemedStyles } from "../../hooks/useThemeColors";
 import { useFinanceStore } from "../../store/useFinanceStore";
 import { usePlan, usePremiumStore } from "../../store/usePremiumStore";
 import { isTracker } from "../../utils/alertEvaluation";
-import { alertAsync } from "../../utils/confirm";
+import { alertAsync, confirmAsyncWithLabel } from "../../utils/confirm";
 import { OfferPrice, StorePlans, withAmount } from "../../constants/billing";
 import { PLAY_STORE_URL } from "../../constants/appLinks";
 import * as billing from "../../services/billing";
@@ -44,6 +44,12 @@ export default function PremiumModal() {
   const source = useFinanceStore((s) => s.plan.source);
   const { goals, fundCategories, alertRules } = useFinanceStore();
   const [plan_, setPlan] = useState<"yearly" | "monthly">("yearly");
+  // Paying monthly here: switching to yearly, at Paddle's price for it now.
+  const [quote, setQuote] = useState<billing.SwitchQuote | null>(null);
+  useEffect(() => {
+    setQuote(null);
+    if (reason && plan.paid && source === billing.billingStore) void billing.switchQuote().then(setQuote);
+  }, [reason, plan.paid, source]);
 
   // The trial-end offer's countdown, ticking while the screen is open.
   const [now, setNow] = useState(Date.now());
@@ -126,6 +132,27 @@ export default function PremiumModal() {
     source && source !== billing.billingStore
       ? alertAsync(t("premium.manage"), t("premium.managedIn", { store: STORE_NAME(source) }))
       : billing.manage().catch(() => alertAsync(t("premium.manage"), t("common.somethingWrong")));
+  const switchYearly = async () => {
+    if (!quote) return;
+    const date = new Date(quote.until).toLocaleDateString(i18n.language);
+    const go = await confirmAsyncWithLabel(
+      t("premium.plan.yearly"),
+      t("premium.switchMessage", { price: quote.price, date }),
+      t("premium.switchConfirm"),
+      { destructive: false },
+    );
+    if (!go) return;
+    setBusy(true);
+    try {
+      await billing.switchToYearly();
+      setQuote(null);
+      await alertAsync(t("premium.thanksTitle"), t("premium.switchDone", { date }));
+    } catch {
+      await alertAsync(t("premium.buyFailedTitle"), t("premium.buyFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
   const restore = async () => {
     setBusy(true);
     try {
@@ -244,9 +271,18 @@ export default function PremiumModal() {
             </View>
 
             {plan.paid ? (
-              <TouchableOpacity style={styles.buy} onPress={manage}>
-                <Text style={styles.buyText}>{t("premium.manage")}</Text>
-              </TouchableOpacity>
+              <>
+                {quote && (
+                  <TouchableOpacity style={[styles.buy, busy && styles.buyBusy]} onPress={switchYearly} disabled={busy}>
+                    <Text style={styles.buyText}>
+                      {busy ? t("premium.processing") : t("premium.switchYearly", { price: quote.price })}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={styles.buy} onPress={manage}>
+                  <Text style={styles.buyText}>{t("premium.manage")}</Text>
+                </TouchableOpacity>
+              </>
             ) : (
               <TouchableOpacity style={[styles.buy, busy && styles.buyBusy]} onPress={buy} disabled={busy}>
                 <Text style={styles.buyText}>{busy ? t("premium.processing") : t("premium.continue")}</Text>

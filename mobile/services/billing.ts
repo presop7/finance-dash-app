@@ -2,6 +2,7 @@ import { BuyResult, OFFER_PLANS, OfferPrice, PlanId, PlanSource, StorePlan, Stor
 import { financeApi } from "./financeApi";
 import { useFinanceStore } from "../store/useFinanceStore";
 import { useAuthStore } from "../store/useAuthStore";
+import i18n from "../i18n";
 
 // Web version: Premium through Paddle, which sells it (and handles VAT,
 // invoices, card storage and failed-payment retries). Its signed webhooks tell
@@ -159,6 +160,28 @@ export async function buyBookSlot(): Promise<BuyResult | "unavailable"> {
 
 export async function restore(): Promise<number> {
   return 0;
+}
+
+// Monthly -> yearly: what Paddle charges now (the unused month credited)
+// and when the year ends. null = nothing to switch (already yearly, no
+// Paddle subscription, or the server can't do it).
+export type SwitchQuote = { price: string; until: number };
+export async function switchQuote(): Promise<SwitchQuote | null> {
+  try {
+    const q = await financeApi.paddleSwitchQuote();
+    if (!q.amount || !q.currency || !q.ends_at) return null;
+    const fmt = new Intl.NumberFormat(i18n.language, { style: "currency", currency: q.currency });
+    // Paddle sends the lowest unit (cents; none for JPY and the like).
+    const price = fmt.format(Number(q.amount) / 10 ** (fmt.resolvedOptions().maximumFractionDigits ?? 2));
+    return { price, until: Date.parse(q.ends_at) };
+  } catch {
+    return null;
+  }
+}
+
+export async function switchToYearly(): Promise<void> {
+  await financeApi.paddleSwitch();
+  await useFinanceStore.getState().hydrate();
 }
 
 // Paddle's page for this subscription (card, invoices, cancel).

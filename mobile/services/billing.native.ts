@@ -202,6 +202,13 @@ export async function restore(): Promise<number> {
   return restored;
 }
 
+// Monthly -> yearly is web-only for now (Play needs a replacement purchase).
+export type SwitchQuote = { price: string; until: number };
+export async function switchQuote(): Promise<SwitchQuote | null> {
+  return null;
+}
+export async function switchToYearly(): Promise<void> {}
+
 // The store's own subscriptions page (change plan, payment method, cancel).
 export async function manage(): Promise<void> {
   await Linking.openURL(
