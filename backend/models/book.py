@@ -48,7 +48,7 @@ class BookInvite(Base):
         UUID(as_uuid=True), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    email: Mapped[str] = mapped_column(String, nullable=False)  # lower-cased
+    email: Mapped[str | None] = mapped_column(String, nullable=True)  # lower-cased; None = anyone with the link
     created_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )

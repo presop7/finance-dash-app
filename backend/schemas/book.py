@@ -46,12 +46,13 @@ class BookMemberOut(BaseModel):
 
 
 class InviteCreate(BaseModel):
-    email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")
+    # None: an open link, for whoever opens it first (still single-use).
+    email: str | None = Field(None, min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")
 
 
 class InviteOut(BaseModel):
     id: uuid.UUID
-    email: str
+    email: str | None
     expires_at: datetime
 
 

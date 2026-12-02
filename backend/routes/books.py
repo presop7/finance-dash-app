@@ -253,12 +253,13 @@ def create_invite(
     if book.is_personal:
         raise _error(400, "book_personal", "The Personal book can't be shared.")
     _require_writable(db, current_user, book)
-    email = payload.email.strip().lower()
+    email = payload.email.strip().lower() if payload.email else None
     if email == current_user.email.lower():
         raise _error(400, "invite_self", "You're already in this book.")
     members = db.query(func.count()).select_from(BookMember).filter(BookMember.book_id == book.id).scalar()
-    # A new invite for the same email replaces the old one.
-    _pending(db, book.id).filter(BookInvite.email == email).delete(synchronize_session=False)
+    if email:
+        # A new invite for the same email replaces the old one.
+        _pending(db, book.id).filter(BookInvite.email == email).delete(synchronize_session=False)
     if members + _pending(db, book.id).count() >= MAX_MEMBERS:
         raise _error(409, "book_full", f"A book can have up to {MAX_MEMBERS} people.", max=MAX_MEMBERS)
     token = secrets.token_urlsafe(24)
@@ -312,7 +313,7 @@ def join_book(payload: JoinRequest, db: Session = Depends(get_db), current_user:
         raise _error(410, "invite_used", "This invite link was already used.")
     if invite.expires_at <= _now():
         raise _error(410, "invite_expired", "This invite link has expired. Ask for a new one.")
-    if invite.email != current_user.email.lower():
+    if invite.email and invite.email != current_user.email.lower():
         raise _error(403, "invite_wrong_email", "This invite is for another email address.")
     members = db.query(func.count()).select_from(BookMember).filter(BookMember.book_id == book.id).scalar()
     if members >= MAX_MEMBERS:

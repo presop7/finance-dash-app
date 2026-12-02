@@ -289,6 +289,16 @@ rent_owner = ok(call("GET", "/books", ben))
 assert {b["name"]: b["role"] for b in rent_owner["books"]} == {"Personal": "owner", "Work": "owner"}
 assert ok(call("GET", "/fund_categories", ben, work["id"])), "Work keeps its data"
 
+# ---- An open invite link (no email): whoever opens it first, once ----
+eve, fay, gus = make_user("eve"), make_user("fay"), make_user("gus")
+club = ok(call("POST", "/books", eve, json={"name": "Club", "currency": "EUR"}), 201)
+open_link = ok(call("POST", f"/books/{club['id']}/invites", eve, json={}), 201)
+assert open_link["email"] is None
+assert [i["email"] for i in ok(call("GET", f"/books/{club['id']}/invites", eve))] == [None]
+assert ok(call("POST", "/books/join", fay, json={"token": open_link["token"]}))["member_count"] == 2
+assert code(call("POST", "/books/join", gus, json={"token": open_link["token"]})) == "invite_used"
+print("open invite links passed")
+
 # ---- Paddle: monthly -> yearly (Paddle faked) ----
 from config import settings
 settings.PADDLE_API_KEY, settings.PADDLE_PRICE_YEARLY = "pdl_sdbx_x", "pri_year"

@@ -123,7 +123,7 @@ export type ApiBook = {
 };
 export type ApiBookList = { books: ApiBook[]; limit: number };
 export type ApiBookMember = { user_id: string; display_name: string; email: string; role: "owner" | "editor"; joined_at: string };
-export type ApiInvite = { id: string; email: string; expires_at: string };
+export type ApiInvite = { id: string; email: string | null; expires_at: string }; // null: anyone with the link
 
 // A 409 delete-conflict body from the backend's delete-with-reassign flow.
 export type DeleteConflictDetail = {
@@ -198,7 +198,7 @@ export const financeApi = {
   listBookMembers: (id: string) => api.get<ApiBookMember[]>(`/books/${id}/members`),
   removeBookMember: (id: string, userId: string) => api.delete<void>(`/books/${id}/members/${userId}`),
   leaveBook: (id: string) => api.post<void>(`/books/${id}/leave`, {}),
-  createInvite: (id: string, email: string) =>
+  createInvite: (id: string, email: string | null) =>
     api.post<ApiInvite & { token: string }>(`/books/${id}/invites`, { email }),
   listInvites: (id: string) => api.get<ApiInvite[]>(`/books/${id}/invites`),
   cancelInvite: (id: string, inviteId: string) => api.delete<void>(`/books/${id}/invites/${inviteId}`),

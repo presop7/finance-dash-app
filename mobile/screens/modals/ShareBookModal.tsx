@@ -23,9 +23,9 @@ import { useFinanceStore } from "../../store/useFinanceStore";
 import { alertAsync, confirmAsyncWithLabel } from "../../utils/confirm";
 import { bookError, bookName, inviteLink } from "../../utils/books";
 
-// Settings → Books → Share this book (never Personal): the owner invites by
-// email (a one-time link + QR) and manages who's in; a member sees who's in
-// and can leave.
+// Settings → Books → Share this book (never Personal): the owner makes a
+// one-time invite link (QR + share sheet), optionally locked to an email, and
+// manages who's in; a member sees who's in and can leave.
 export default function ShareBookModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const Colors = useThemeColors();
   const styles = getThemedStyles(createStyles, Colors);
@@ -71,7 +71,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
   const invite = async () => {
     if (!book) return;
     await run(async () => {
-      const created = await financeApi.createInvite(book.id, email.trim());
+      const created = await financeApi.createInvite(book.id, email.trim() || null);
       setLink(inviteLink(created.token));
       setEmail("");
       await load();
@@ -124,6 +124,8 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
   };
 
   const canWebShare = Platform.OS !== "web" || typeof navigator.share === "function";
+  // Empty = a link for anyone; typed = must look like an email.
+  const emailBad = email.trim() !== "" && !/^[^@\s]+@[^@\s]+$/.test(email.trim());
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
@@ -153,9 +155,9 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
                       autoCorrect={false}
                     />
                     <TouchableOpacity
-                      style={[styles.button, (!email.includes("@") || busy) && styles.buttonOff]}
+                      style={[styles.button, (emailBad || busy) && styles.buttonOff]}
                       onPress={invite}
-                      disabled={!email.includes("@") || busy}
+                      disabled={emailBad || busy}
                     >
                       <Text style={styles.buttonText}>{t("books.createInvite")}</Text>
                     </TouchableOpacity>
@@ -168,7 +170,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
                         <Text style={styles.link} selectable numberOfLines={2}>
                           {link}
                         </Text>
-                        <TouchableOpacity style={styles.button} onPress={share}>
+                        <TouchableOpacity style={[styles.button, styles.wide]} onPress={share}>
                           <Text style={styles.buttonText}>
                             {copied ? t("share.copied") : canWebShare ? t("share.shareLink") : t("share.copyLink")}
                           </Text>
@@ -204,7 +206,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
                     {invites.map((i) => (
                       <View key={i.id} style={styles.row}>
                         <Text style={[styles.rowSubtitle, styles.rowInfo]} numberOfLines={1}>
-                          {i.email}
+                          {i.email ?? t("books.anyoneLink")}
                         </Text>
                         <TouchableOpacity
                           hitSlop={8}
@@ -263,6 +265,7 @@ function createStyles(Colors: ColorsType) {
     buttonText: { color: Colors.surface, fontSize: FONT.body, fontWeight: "600" },
     hint: { fontSize: FONT.small, color: Colors.textSecondary, marginTop: 8 },
     linkBox: { alignItems: "center", marginTop: 14 },
+    wide: { alignSelf: "stretch" },
     qr: { padding: 8, backgroundColor: "#FFFFFF", borderRadius: 12 },
     link: { fontSize: FONT.small, color: Colors.textSecondary, marginTop: 8, textAlign: "center" },
     sectionLabel: {
