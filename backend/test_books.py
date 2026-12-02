@@ -207,7 +207,21 @@ assert [(m["display_name"], m["role"]) for m in members] == [("Ann", "owner"), (
 assert call("GET", "/transactions", cat, home["id"]).status_code == 404
 assert call("GET", "/transactions", cat, "not-a-uuid").status_code == 404
 assert code(call("PATCH", f"/books/{home['id']}", ben, json={"name": "Mine"})) == "book_owner_only"
-assert code(call("POST", f"/books/{home['id']}/invites", ben, json={"email": "cat@x.com"})) == "book_owner_only"
+assert code(call("POST", f"/books/{home['id']}/invites", ben, json={"email": "cat@x.com"})) == "book_no_invite"
+
+# The owner can let an editor invite (and take it back); only the owner can.
+home_for_ben = next(b for b in ok(call("GET", "/books", ben))["books"] if b["id"] == home["id"])
+assert home_for_ben["can_invite"] is False and home_for_ben["max_members"] == 5
+assert code(call("PATCH", f"/books/{home['id']}/members/{ann.id}", ben, json={"can_invite": True})) == "book_owner_only"
+assert ok(call("PATCH", f"/books/{home['id']}/members/{ben.id}", ann, json={"can_invite": True}))["can_invite"] is True
+assert next(b for b in ok(call("GET", "/books", ben))["books"] if b["id"] == home["id"])["can_invite"] is True
+by_ben = ok(call("POST", f"/books/{home['id']}/invites", ben, json={}), 201)
+assert len(ok(call("GET", f"/books/{home['id']}/invites", ben))) == 1
+ok(call("DELETE", f"/books/{home['id']}/invites/{by_ben['id']}", ben), 204)
+ok(call("PATCH", f"/books/{home['id']}/members/{ben.id}", ann, json={"can_invite": False}))
+assert code(call("POST", f"/books/{home['id']}/invites", ben, json={})) == "book_no_invite"
+members = {m["display_name"]: m["can_invite"] for m in ok(call("GET", f"/books/{home['id']}/members", ann))}
+assert members == {"Ann": True, "Ben": False}, members
 
 # Joined books count: free Ben (Personal + Home) can't create another.
 r = call("POST", "/books", ben, json={"name": "Ben's", "currency": "EUR"})

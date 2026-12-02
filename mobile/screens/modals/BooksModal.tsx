@@ -23,6 +23,7 @@ import * as billing from "../../services/billing";
 import { BOOK_SLOT_PRICE } from "../../constants/billing";
 import { bookColor, bookError, bookName, inviteToken } from "../../utils/books";
 import QrScanner, { canScanQr } from "../../components/QrScanner";
+import ShareBookModal from "./ShareBookModal";
 import { AVAILABLE_COLORS } from "./CategoryEditModal";
 
 type Form = { id: string | null; name: string; color: string }; // id null: a new book
@@ -41,6 +42,7 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
   const [form, setForm] = useState<Form | null>(null);
   const [joinText, setJoinText] = useState("");
   const [scanning, setScanning] = useState(false);
+  const [membersOf, setMembersOf] = useState<string | null>(null); // held book: its people
   const [busy, setBusy] = useState(false);
 
   // A backend from before books has no list: Personal is all there is.
@@ -151,8 +153,9 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
 
   const subtitle = (book: ApiBook) => {
     if (book.read_only) return t("books.readOnly");
-    if (book.role !== "owner") return t("books.ownedBy", { name: book.owner_name });
-    return book.member_count > 1 ? t("books.shared", { count: book.member_count }) : t("books.onlyYou");
+    if (book.is_personal) return t("books.onlyYou");
+    const people = t("books.peopleCount", { count: book.member_count, max: book.max_members });
+    return book.role === "owner" ? people : `${t("books.ownedBy", { name: book.owner_name })} · ${people}`;
   };
 
   return (
@@ -169,7 +172,14 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
               const editing = form?.id === book.id && !!book.id;
               return (
                 <View key={book.id || "personal"}>
-                  <TouchableOpacity style={styles.row} onPress={() => open(book)} activeOpacity={0.7} disabled={busy}>
+                  <TouchableOpacity
+                    style={styles.row}
+                    onPress={() => open(book)}
+                    onLongPress={() => full && !full.is_personal && setMembersOf(full.id)}
+                    delayLongPress={400}
+                    activeOpacity={0.7}
+                    disabled={busy}
+                  >
                     <View style={[styles.dot, { backgroundColor: bookColor(book, Colors.primary) }]} />
                     <View style={styles.rowInfo}>
                       <Text style={styles.rowTitle} numberOfLines={1}>
@@ -206,6 +216,7 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
               );
             })}
 
+            {books.some((b) => !b.is_personal) && <Text style={styles.rowSubtitle}>{t("books.holdHint")}</Text>}
             {form && form.id === null ? (
               renderForm()
             ) : (
@@ -245,6 +256,7 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
           </TouchableOpacity>
         </Pressable>
       </Pressable>
+      <ShareBookModal visible={membersOf !== null} bookId={membersOf} mode="members" onClose={() => setMembersOf(null)} />
     </Modal>
   );
 

@@ -118,11 +118,20 @@ export type ApiBook = {
   role: "owner" | "editor";
   owner_name: string;
   member_count: number;
+  max_members: number; // people a book can hold
+  can_invite: boolean; // the signed-in user may invite (owner, or allowed by the owner)
   read_only: boolean;
   joined_at: string;
 };
 export type ApiBookList = { books: ApiBook[]; limit: number };
-export type ApiBookMember = { user_id: string; display_name: string; email: string; role: "owner" | "editor"; joined_at: string };
+export type ApiBookMember = {
+  user_id: string;
+  display_name: string;
+  email: string;
+  role: "owner" | "editor";
+  can_invite: boolean;
+  joined_at: string;
+};
 export type ApiInvite = { id: string; email: string | null; expires_at: string }; // null: anyone with the link
 
 // A 409 delete-conflict body from the backend's delete-with-reassign flow.
@@ -197,6 +206,8 @@ export const financeApi = {
     api.post<ApiBook>(`/books/${id}/convert-currency`, body),
   listBookMembers: (id: string) => api.get<ApiBookMember[]>(`/books/${id}/members`),
   removeBookMember: (id: string, userId: string) => api.delete<void>(`/books/${id}/members/${userId}`),
+  updateBookMember: (id: string, userId: string, body: { can_invite: boolean }) =>
+    api.patch<ApiBookMember>(`/books/${id}/members/${userId}`, body),
   leaveBook: (id: string) => api.post<void>(`/books/${id}/leave`, {}),
   createInvite: (id: string, email: string | null) =>
     api.post<ApiInvite & { token: string }>(`/books/${id}/invites`, { email }),

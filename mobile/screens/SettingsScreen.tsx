@@ -26,6 +26,8 @@ import FeedbackModal from "./modals/FeedbackModal";
 import ShareAppModal from "./modals/ShareAppModal";
 import BooksModal from "./modals/BooksModal";
 import ShareBookModal from "./modals/ShareBookModal";
+import ScanBookModal from "./modals/ScanBookModal";
+import { canScanQr } from "../components/QrScanner";
 import { bookColor, bookName } from "../utils/books";
 import ChangePasswordModal from "./modals/ChangePasswordModal";
 import TipsModal from "./modals/TipsModal";
@@ -73,6 +75,8 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
   const [showShare, setShowShare] = useState(false);
   const [showBooks, setShowBooks] = useState(false);
   const [showShareBook, setShowShareBook] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
+  const [showScan, setShowScan] = useState(false);
   const openBook = useFinanceStore((s) => s.books.find((b) => (s.activeBookId ? b.id === s.activeBookId : b.is_personal)));
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
@@ -757,15 +761,46 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
           </TouchableOpacity>
-          {openBook && !openBook.is_personal && (
+          {!openBook.is_personal && (
             <>
               <View style={styles.divider} />
-              <TouchableOpacity style={styles.row} onPress={() => setShowShareBook(true)} activeOpacity={0.7}>
+              <TouchableOpacity style={styles.row} onPress={() => setShowMembers(true)} activeOpacity={0.7}>
                 <View style={styles.rowIcon}>
                   <Ionicons name="people-outline" size={18} color={Colors.primary} />
                 </View>
                 <View style={styles.rowInfo}>
+                  <Text style={styles.rowTitle}>{t("books.members")}</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {t("books.peopleCount", { count: openBook.member_count, max: openBook.max_members })}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+              </TouchableOpacity>
+            </>
+          )}
+          {!openBook.is_personal && openBook.can_invite && (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity style={styles.row} onPress={() => setShowShareBook(true)} activeOpacity={0.7}>
+                <View style={styles.rowIcon}>
+                  <Ionicons name="person-add-outline" size={18} color={Colors.primary} />
+                </View>
+                <View style={styles.rowInfo}>
                   <Text style={styles.rowTitle}>{t("books.share")}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+              </TouchableOpacity>
+            </>
+          )}
+          {canScanQr && (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity style={styles.row} onPress={() => setShowScan(true)} activeOpacity={0.7}>
+                <View style={styles.rowIcon}>
+                  <Ionicons name="qr-code-outline" size={18} color={Colors.primary} />
+                </View>
+                <View style={styles.rowInfo}>
+                  <Text style={styles.rowTitle}>{t("books.scanBookQr")}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
               </TouchableOpacity>
@@ -1015,6 +1050,8 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
       <ShareAppModal visible={showShare} onClose={() => setShowShare(false)} />
       <BooksModal visible={showBooks} onClose={() => setShowBooks(false)} />
       <ShareBookModal visible={showShareBook} onClose={() => setShowShareBook(false)} />
+      <ShareBookModal visible={showMembers} mode="members" onClose={() => setShowMembers(false)} />
+      <ScanBookModal visible={showScan} onClose={() => setShowScan(false)} />
       <ChangePasswordModal visible={showChangePassword} onClose={() => setShowChangePassword(false)} />
       <TipsModal visible={showTips} onClose={() => setShowTips(false)} />
       <CategorySettingsModal visible={showCategorySettings} onClose={() => setShowCategorySettings(false)} />

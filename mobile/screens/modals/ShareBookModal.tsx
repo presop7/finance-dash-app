@@ -6,6 +6,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -23,14 +24,26 @@ import { useFinanceStore } from "../../store/useFinanceStore";
 import { alertAsync, confirmAsyncWithLabel } from "../../utils/confirm";
 import { bookError, bookName, inviteLink } from "../../utils/books";
 
-// Settings → Books → Share this book (never Personal): the owner makes a
-// one-time invite link (QR + share sheet), optionally locked to an email, and
-// manages who's in; a member sees who's in and can leave.
-export default function ShareBookModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+// A book's people (never Personal). mode "share": an invite link (QR + share
+// sheet, optionally locked to an email) for the owner and members the owner
+// allowed, then the people. mode "members": the people with "how many / how
+// many fit"; the owner lets members invite or removes them; others can leave.
+// bookId: the open book unless given (holding a book in the book list).
+export default function ShareBookModal({
+  visible,
+  onClose,
+  bookId,
+  mode = "share",
+}: {
+  visible: boolean;
+  onClose: () => void;
+  bookId?: string | null;
+  mode?: "share" | "members";
+}) {
   const Colors = useThemeColors();
   const styles = getThemedStyles(createStyles, Colors);
   const { t } = useTranslation();
-  const book = useFinanceStore((s) => s.books.find((b) => b.id === s.activeBookId));
+  const book = useFinanceStore((s) => s.books.find((b) => b.id === (bookId ?? s.activeBookId)));
   const removeBook = useFinanceStore((s) => s.removeBook);
   const [members, setMembers] = useState<ApiBookMember[]>([]);
   const [invites, setInvites] = useState<ApiInvite[]>([]);
@@ -40,13 +53,14 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const owner = book?.role === "owner";
+  const canInvite = Boolean(book?.can_invite);
   const myId = useFinanceStore((s) => s.plan.accountId);
 
   const load = useCallback(async () => {
     if (!book) return;
     try {
       setMembers(await financeApi.listBookMembers(book.id));
-      if (book.role === "owner") setInvites(await financeApi.listInvites(book.id));
+      if (book.can_invite) setInvites(await financeApi.listInvites(book.id));
     } catch {
       // Offline: the lists just stay as they were.
     }
@@ -128,6 +142,13 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
     });
   };
 
+  const setCanInvite = (member: ApiBookMember, value: boolean) =>
+    book &&
+    run(async () => {
+      await financeApi.updateBookMember(book.id, member.user_id, { can_invite: value });
+      await load();
+    });
+
   const leave = async () => {
     if (!book) return;
     const ok = await confirmAsyncWithLabel(
@@ -156,7 +177,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
         <Pressable style={styles.dialog} onPress={() => {}}>
           <View style={styles.header}>
             <Text style={styles.title} numberOfLines={1}>
-              {t("books.inviteTitle", { name: bookName(book, t) })}
+              {t(mode === "members" ? "books.membersTitle" : "books.inviteTitle", { name: bookName(book, t) })}
             </Text>
             {busy && <ActivityIndicator color={Colors.primary} />}
           </View>
@@ -165,7 +186,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
               <Text style={styles.hint}>{t("books.personalPrivate")}</Text>
             ) : (
               <>
-                {owner && (
+                {mode === "share" && canInvite && (
                   <>
                     <TextInput
                       style={styles.input}
@@ -203,7 +224,10 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
                   </>
                 )}
 
-                <Text style={styles.sectionLabel}>{t("books.people")}</Text>
+                <Text style={styles.sectionLabel}>
+                  {t("books.people")} · {t("books.peopleCount", { count: members.length || book.member_count, max: book.max_members })}
+                  {canInvite && invites.length > 0 ? ` · ${t("books.invitedCount", { count: invites.length })}` : ""}
+                </Text>
                 {members.map((m) => (
                   <View key={m.user_id} style={styles.row}>
                     <View style={styles.rowInfo}>
@@ -213,7 +237,14 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
                       </Text>
                       <Text style={styles.rowSubtitle} numberOfLines={1}>
                         {m.role === "owner" ? `${t("books.owner")} · ${m.email}` : m.email}
+                        {!owner && m.role !== "owner" && m.can_invite ? ` · ${t("books.canInvite")}` : ""}
                       </Text>
+                      {owner && m.role !== "owner" && (
+                        <View style={styles.permRow}>
+                          <Switch value={m.can_invite} onValueChange={(v) => void setCanInvite(m, v)} disabled={busy} />
+                          <Text style={styles.rowSubtitle}>{t("books.canInvite")}</Text>
+                        </View>
+                      )}
                     </View>
                     {owner && m.role !== "owner" && (
                       <TouchableOpacity hitSlop={8} onPress={() => removeMember(m)} accessibilityLabel={t("books.remove")}>
@@ -223,7 +254,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
                   </View>
                 ))}
 
-                {owner && invites.length > 0 && (
+                {canInvite && invites.length > 0 && (
                   <>
                     <Text style={styles.sectionLabel}>{t("books.waiting")}</Text>
                     {invites.map((i) => (
@@ -304,6 +335,7 @@ function createStyles(Colors: ColorsType) {
     rowInfo: { flex: 1 },
     rowTitle: { fontSize: FONT.body, fontWeight: "600", color: Colors.textPrimary },
     rowSubtitle: { fontSize: FONT.small, color: Colors.textSecondary, marginTop: 2 },
+    permRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
     leave: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 14, marginTop: 8 },
     leaveText: { fontSize: FONT.body, fontWeight: "600", color: Colors.expense },
     closeButton: { paddingVertical: 12, alignItems: "center", marginTop: 8 },

@@ -26,6 +26,8 @@ class BookOut(BaseModel):
     role: str  # "owner" | "editor": the signed-in user's role
     owner_name: str
     member_count: int
+    max_members: int  # people a book can hold (pending invites count too)
+    can_invite: bool  # the signed-in user may invite (owner, or allowed by the owner)
     # Past the account's book limit (Premium ended): can be read, not changed.
     read_only: bool
     joined_at: datetime
@@ -42,7 +44,12 @@ class BookMemberOut(BaseModel):
     display_name: str
     email: str
     role: str
+    can_invite: bool
     joined_at: datetime
+
+
+class MemberUpdate(BaseModel):
+    can_invite: bool
 
 
 class InviteCreate(BaseModel):

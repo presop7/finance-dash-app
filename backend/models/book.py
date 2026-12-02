@@ -34,6 +34,8 @@ class BookMember(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     role: Mapped[str] = mapped_column(String, nullable=False)  # "owner" | "editor"
+    # Set by the owner: this editor may invite people too (the owner always can).
+    can_invite: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

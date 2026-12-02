@@ -33,7 +33,12 @@ export default function BookPill() {
         <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
-        {book && book.member_count > 1 && <Ionicons name="people" size={14} color="#FFFFFF" />}
+        {book.member_count > 1 && (
+          <>
+            <Ionicons name="people" size={14} color="#FFFFFF" />
+            <Text style={styles.count}>{book.member_count}</Text>
+          </>
+        )}
         <Ionicons name="chevron-down" size={14} color="#FFFFFF" />
       </TouchableOpacity>
       <BooksModal visible={open} onClose={() => setOpen(false)} />
@@ -53,4 +58,5 @@ const styles = StyleSheet.create({
   },
   // flexShrink: a long name is cut with "…" instead of pushing the icons out.
   name: { flexShrink: 1, color: "#FFFFFF", fontSize: FONT.body, fontWeight: "700" },
+  count: { color: "#FFFFFF", fontSize: FONT.small, fontWeight: "700", marginLeft: -3 },
 });

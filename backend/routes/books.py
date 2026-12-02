@@ -33,6 +33,7 @@ from schemas.book import (
     InviteCreated,
     InviteOut,
     JoinRequest,
+    MemberUpdate,
 )
 from schemas.user import CurrencyConversion
 
@@ -67,9 +68,20 @@ def _out(db: Session, user: User, book: Book, member: BookMember, writable: set[
         role=member.role,
         owner_name=owner.display_name if owner else "",
         member_count=count,
+        max_members=MAX_MEMBERS,
+        can_invite=_can_invite(member),
         read_only=book.id not in writable,
         joined_at=member.joined_at,
     )
+
+
+def _can_invite(member: BookMember) -> bool:
+    return member.role == "owner" or member.can_invite
+
+
+def _require_inviter(member: BookMember) -> None:
+    if not _can_invite(member):
+        raise _error(403, "book_no_invite", "The owner hasn't let you invite people to this book.")
 
 
 def _require_owner(member: BookMember) -> None:
@@ -204,9 +216,36 @@ def list_members(book_id: uuid.UUID, db: Session = Depends(get_db), current_user
         .all()
     )
     return [
-        BookMemberOut(user_id=u.id, display_name=u.display_name, email=u.email, role=m.role, joined_at=m.joined_at)
+        BookMemberOut(
+            user_id=u.id, display_name=u.display_name, email=u.email, role=m.role,
+            can_invite=_can_invite(m), joined_at=m.joined_at,
+        )
         for m, u in rows
     ]
+
+
+@router.patch("/{book_id}/members/{user_id}", response_model=BookMemberOut)
+def update_member(
+    book_id: uuid.UUID,
+    user_id: uuid.UUID,
+    payload: MemberUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The owner lets a member invite people, or stops them."""
+    _, me = get_member_book(db, current_user, book_id)
+    _require_owner(me)
+    target = db.query(BookMember).filter(BookMember.book_id == book_id, BookMember.user_id == user_id).first()
+    if target is None:
+        raise _error(404, "member_not_found", "This person isn't in the book.")
+    if target.role != "owner":
+        target.can_invite = payload.can_invite
+    db.commit()
+    user = db.get(User, user_id)
+    return BookMemberOut(
+        user_id=user.id, display_name=user.display_name, email=user.email, role=target.role,
+        can_invite=_can_invite(target), joined_at=target.joined_at,
+    )
 
 
 @router.delete("/{book_id}/members/{user_id}", status_code=204)
@@ -249,9 +288,9 @@ def create_invite(
     current_user: User = Depends(get_current_user),
 ):
     book, member = get_member_book(db, current_user, book_id)
-    _require_owner(member)
     if book.is_personal:
         raise _error(400, "book_personal", "The Personal book can't be shared.")
+    _require_inviter(member)
     _require_writable(db, current_user, book)
     email = payload.email.strip().lower() if payload.email else None
     if email == current_user.email.lower():
@@ -278,7 +317,7 @@ def create_invite(
 @router.get("/{book_id}/invites", response_model=list[InviteOut])
 def list_invites(book_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     _, member = get_member_book(db, current_user, book_id)
-    _require_owner(member)
+    _require_inviter(member)
     return [
         InviteOut(id=i.id, email=i.email, expires_at=i.expires_at)
         for i in _pending(db, book_id).order_by(BookInvite.created_at)
@@ -293,7 +332,7 @@ def cancel_invite(
     current_user: User = Depends(get_current_user),
 ):
     _, member = get_member_book(db, current_user, book_id)
-    _require_owner(member)
+    _require_inviter(member)
     db.query(BookInvite).filter(BookInvite.id == invite_id, BookInvite.book_id == book_id).delete()
     db.commit()
 
