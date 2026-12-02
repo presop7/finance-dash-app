@@ -29,8 +29,15 @@
     .nav { display: flex; align-items: center; gap: 16px; }
     .nav > a { color: var(--text); text-decoration: none; font-weight: 600; }
     .nav > a[aria-current="page"] { color: var(--income); }
-    .langs button { font: inherit; font-size: .9rem; background: none; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
-    .langs button[aria-pressed="true"] { color: var(--text); border-color: var(--text); font-weight: 600; }
+    /* language menu: a globe button that opens a short list (native <details>, no library) */
+    .langs { position: relative; }
+    .langs summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; font-weight: 600; color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; user-select: none; }
+    .langs summary::-webkit-details-marker { display: none; }
+    .langs[open] summary { border-color: var(--text); }
+    .langs .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 150px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: 0 12px 30px -10px rgba(0,0,0,.35); }
+    .langs .menu button { display: flex; justify-content: space-between; width: 100%; font: inherit; font-size: .95rem; text-align: left; background: none; border: 0; color: var(--text); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+    .langs .menu button:hover { background: var(--bg2, rgba(127,127,127,.12)); }
+    .langs .menu button[aria-pressed="true"]::after { content: "✓"; color: var(--income, var(--accent)); font-weight: 700; }
 
     h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; margin: 32px 0 12px; letter-spacing: -.02em; }
     h2 { font-size: 1.5rem; margin: 0 0 12px; }
@@ -64,10 +71,13 @@
       <a class="brand" href="./"><img src="icon.png" alt="">Fi-Track</a>
       <div class="nav">
         <a href="pricing.html" aria-current="page"><span lang="en">Pricing</span><span lang="bg">Цени</span></a>
-        <div class="langs" role="group" aria-label="Language">
-          <button type="button" data-set="bg">BG</button>
-          <button type="button" data-set="en">EN</button>
-        </div>
+        <details class="langs">
+          <summary aria-label="Language / Език"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9"/></svg><span lang="en">EN</span><span lang="bg">BG</span></summary>
+          <div class="menu">
+            <button type="button" data-set="en" lang="en-GB">English</button>
+            <button type="button" data-set="bg" lang="bg-BG">Български</button>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -161,7 +171,8 @@
     try { saved = localStorage.getItem('fitrack-lang'); } catch (e) {}
     const q = new URLSearchParams(location.search).get('lang');
     setLang([q, saved, (navigator.language || '').slice(0, 2)].find(l => l in titles) || 'en', false);
-    document.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.set, true)));
+    document.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => { setLang(b.dataset.set, true); b.closest('details').open = false; }));
+    document.addEventListener('click', e => { const d = document.querySelector('.langs'); if (d.open && !d.contains(e.target)) d.open = false; });
   </script>
 </body>
 </html>
