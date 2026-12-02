@@ -22,6 +22,7 @@ import { alertAsync, confirmAsyncWithLabel, showDialog } from "../../utils/confi
 import * as billing from "../../services/billing";
 import { BOOK_SLOT_PRICE } from "../../constants/billing";
 import { bookColor, bookError, bookName, inviteToken } from "../../utils/books";
+import QrScanner, { canScanQr } from "../../components/QrScanner";
 import { AVAILABLE_COLORS } from "./CategoryEditModal";
 
 type Form = { id: string | null; name: string; color: string }; // id null: a new book
@@ -39,6 +40,7 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
   const currency = useFinanceStore((s) => s.settings.currency);
   const [form, setForm] = useState<Form | null>(null);
   const [joinText, setJoinText] = useState("");
+  const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // A backend from before books has no list: Personal is all there is.
@@ -124,8 +126,9 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
     if (confirmed) await run(() => removeBook(book.id), t("common.somethingWrong"));
   };
 
-  const join = async () => {
-    const token = inviteToken(joinText);
+  const join = async (text = joinText) => {
+    setScanning(false);
+    const token = inviteToken(text);
     if (!token) {
       await alertAsync(t("books.joinFailed"), t("books.errors.invite_not_found"));
       return;
@@ -142,6 +145,7 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
 
   const close = () => {
     setForm(null);
+    setScanning(false);
     onClose();
   };
 
@@ -222,10 +226,19 @@ export default function BooksModal({ visible, onClose }: { visible: boolean; onC
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              <TouchableOpacity style={styles.smallButton} onPress={join} disabled={busy || !joinText.trim()}>
+              <TouchableOpacity style={styles.smallButton} onPress={() => join()} disabled={busy || !joinText.trim()}>
                 <Text style={styles.smallButtonText}>{t("books.join")}</Text>
               </TouchableOpacity>
             </View>
+            {canScanQr &&
+              (scanning ? (
+                <QrScanner onResult={(text) => void join(text)} onCancel={() => setScanning(false)} />
+              ) : (
+                <TouchableOpacity style={styles.newButton} onPress={() => setScanning(true)} disabled={busy}>
+                  <Ionicons name="qr-code-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.newText}>{t("books.scanQr")}</Text>
+                </TouchableOpacity>
+              ))}
           </ScrollView>
           <TouchableOpacity style={styles.closeButton} onPress={close} activeOpacity={0.7}>
             <Text style={styles.closeText}>{t("common.close")}</Text>

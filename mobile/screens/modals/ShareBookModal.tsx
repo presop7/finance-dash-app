@@ -36,6 +36,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
   const [invites, setInvites] = useState<ApiInvite[]>([]);
   const [email, setEmail] = useState("");
   const [link, setLink] = useState<string | null>(null);
+  const [linkId, setLinkId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const owner = book?.role === "owner";
@@ -55,6 +56,26 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
     if (visible) void load();
   }, [visible, load]);
 
+  // While the QR is up: once it's used (or cancelled, or expired) it can't
+  // work again, so the screen goes back to the start and shows who joined.
+  useEffect(() => {
+    if (!link || !linkId || !book) return;
+    const id = setInterval(async () => {
+      try {
+        const pending = await financeApi.listInvites(book.id);
+        setInvites(pending);
+        if (pending.some((i) => i.id === linkId)) return;
+        setLink(null);
+        setLinkId(null);
+        setCopied(false);
+        setMembers(await financeApi.listBookMembers(book.id));
+      } catch {
+        // Offline: try again on the next tick.
+      }
+    }, 4000);
+    return () => clearInterval(id);
+  }, [link, linkId, book]);
+
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -73,6 +94,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
     await run(async () => {
       const created = await financeApi.createInvite(book.id, email.trim() || null);
       setLink(inviteLink(created.token));
+      setLinkId(created.id);
       setEmail("");
       await load();
     });
@@ -118,6 +140,7 @@ export default function ShareBookModal({ visible, onClose }: { visible: boolean;
 
   const close = () => {
     setLink(null);
+    setLinkId(null);
     setCopied(false);
     setEmail("");
     onClose();
