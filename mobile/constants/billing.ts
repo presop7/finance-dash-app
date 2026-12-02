@@ -14,6 +14,12 @@ export const PRODUCT_IDS: Record<PlanId, string> = {
 };
 export const PLAY_PACKAGE = "com.presop7.fitrack";
 
+// One more book (backend plan.book_limit), bought once: a consumable one-time
+// product in Google Play, a one-time price in Paddle
+// (EXPO_PUBLIC_PADDLE_PRICE_BOOK_SLOT). Not on the App Store yet.
+export const BOOK_SLOT_ID = "fitrack_book_slot";
+export const BOOK_SLOT_PRICE = "€4.99";
+
 // Which plans an offer lowers (as OFFER_PRICES in plan.ts). On Google Play
 // each is an offer on that plan's base plan carrying this tag; in Paddle a
 // discount (its id in EXPO_PUBLIC_PADDLE_DISCOUNT_*) limited to those prices.

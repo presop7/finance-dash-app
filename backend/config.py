@@ -50,7 +50,8 @@ class Settings(BaseSettings):
     # Paddle (web): webhook URL .../billing/paddle/webhook
     PADDLE_WEBHOOK_SECRET: str = ""
     PADDLE_API_KEY: str = ""
-    PADDLE_SANDBOX: bool = True
+    # Paddle price id (pri_...) of the one-time book slot.
+    PADDLE_PRICE_BOOK_SLOT: str = ""
     # The Play test version's backend sets this: only users with dev_access
     # (ticked in Supabase) get past their profile; others can ask for access.
     DEV_ONLY: bool = False

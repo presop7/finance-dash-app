@@ -5,18 +5,16 @@ import urllib.request
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
+from books import delete_book_data, memberships, personal_book
 from config import settings
 from database import get_db
-from models.category import Category
-from models.fund_category import FundCategory
-from models.goal import Goal, GoalAllocation
+from models.book import BookMember
 from models.push_subscription import PushSubscription
-from models.transaction import DeletedTransaction, Transaction
 from models.user import User
+from routes.books import convert_book_currency
 from schemas.user import CurrencyConversion, UserOut, UserSettingsUpdate
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -34,8 +32,13 @@ def update_current_user_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    for field, value in data.items():
         setattr(current_user, field, value)
+    if "currency" in data:
+        # The account's currency is its Personal book's (set without
+        # converting, as the first-run currency prompt does).
+        personal_book(db, current_user).currency = data["currency"]
     db.commit()
     db.refresh(current_user)
     return current_user
@@ -47,43 +50,12 @@ def convert_currency(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Switches the account to another currency and converts every saved
-    amount with the given rate — all in one database transaction, so it's
-    either fully done or not at all."""
-    if payload.from_currency != current_user.currency:
-        raise HTTPException(
-            status_code=409,
-            detail="Your currency was already changed. Refresh and try again.",
-        )
-    if payload.to_currency == payload.from_currency:
-        return current_user
-    own_funds = select(FundCategory.id).where(FundCategory.user_id == current_user.id)
-    db.execute(
-        update(Transaction)
-        .where(Transaction.fund_category_id.in_(own_funds))
-        .values(amount=func.round(Transaction.amount * payload.rate, 2), currency=payload.to_currency)
-        .execution_options(synchronize_session=False)
-    )
-    own_goals = select(Goal.id).where(Goal.user_id == current_user.id)
-    db.execute(
-        update(Goal)
-        .where(Goal.user_id == current_user.id)
-        .values(target=func.round(Goal.target * payload.rate, 2))
-        .execution_options(synchronize_session=False)
-    )
-    db.execute(
-        update(GoalAllocation)
-        .where(GoalAllocation.goal_id.in_(own_goals))
-        .values(amount=func.round(GoalAllocation.amount * payload.rate, 2))
-        .execution_options(synchronize_session=False)
-    )
-    db.execute(
-        update(FundCategory)
-        .where(FundCategory.user_id == current_user.id)
-        .values(currency=payload.to_currency)
-        .execution_options(synchronize_session=False)
-    )
-    current_user.currency = payload.to_currency
+    """The Personal book's currency, which is also the account's (app
+    versions from before books read it there). Other books: POST
+    /books/{id}/convert-currency."""
+    book = personal_book(db, current_user)
+    convert_book_currency(db, book, payload)
+    current_user.currency = book.currency
     db.commit()
     db.refresh(current_user)
     return current_user
@@ -109,15 +81,28 @@ def delete_account(
     current_user: User = Depends(get_current_user),
 ):
     """Deletes the account and everything in it, then the sign-in itself.
-    (A store subscription is separate: it's cancelled in Google Play.)"""
+    (A store subscription is separate: it's cancelled in Google Play.)
+
+    Books: a book the user owns passes to its longest-standing other member,
+    or is deleted with everything in it if there is none (always so for
+    Personal). In other people's books, what the user added stays; only
+    their name comes off it (the database sets created_by etc. to null)."""
     if not settings.SUPABASE_SERVICE_ROLE_KEY:
         raise HTTPException(status_code=503, detail="Account deletion isn't set up on the server yet.")
-    own_funds = select(FundCategory.id).where(FundCategory.user_id == current_user.id)
-    db.query(Goal).filter(Goal.user_id == current_user.id).delete(synchronize_session=False)
-    db.query(Transaction).filter(Transaction.fund_category_id.in_(own_funds)).delete(synchronize_session=False)
-    db.query(DeletedTransaction).filter(DeletedTransaction.user_id == current_user.id).delete(synchronize_session=False)
-    db.query(FundCategory).filter(FundCategory.user_id == current_user.id).delete(synchronize_session=False)
-    db.query(Category).filter(Category.user_id == current_user.id).delete(synchronize_session=False)
+    for book, member in memberships(db, current_user):
+        if member.role != "owner":
+            continue  # the membership goes with the user (cascade)
+        heir = (
+            db.query(BookMember)
+            .filter(BookMember.book_id == book.id, BookMember.user_id != current_user.id)
+            .order_by(BookMember.joined_at)
+            .first()
+        )
+        if heir is None or book.is_personal:
+            delete_book_data(db, book.id)
+        else:
+            heir.role = "owner"
+            book.owner_id = heir.user_id
     db.query(PushSubscription).filter(PushSubscription.user_id == current_user.id).delete(synchronize_session=False)
     auth_id = current_user.auth_provider_id
     db.delete(current_user)

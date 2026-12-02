@@ -5,7 +5,9 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
+from books import current_book
 from database import get_db
+from models.book import Book
 from models.category import Category, CategoryType
 from models.transaction import Transaction
 from models.user import User
@@ -14,12 +16,8 @@ from schemas.category import CategoryCreate, CategoryOut, CategoryUpdate
 router = APIRouter(prefix="/categories", tags=["categories"])
 
 
-def _get_editable_category(db: Session, category_id: uuid.UUID, current_user: User) -> Category:
-    category = (
-        db.query(Category)
-        .filter(Category.id == category_id, Category.user_id == current_user.id)
-        .first()
-    )
+def _get_editable_category(db: Session, category_id: uuid.UUID, book: Book) -> Category:
+    category = db.query(Category).filter(Category.id == category_id, Category.book_id == book.id).first()
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found or not editable")
     return category
@@ -29,7 +27,7 @@ def _get_unassigned_category(db: Session, category_type: CategoryType) -> Catego
     category = (
         db.query(Category)
         .filter(
-            Category.user_id.is_(None),
+            Category.book_id.is_(None),
             Category.name == "Unassigned",
             Category.type == category_type,
         )
@@ -48,14 +46,15 @@ def create_category(
     payload: CategoryCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
     if payload.id is not None:
         existing = db.get(Category, payload.id)
         if existing is not None:
-            if existing.user_id == current_user.id:
+            if existing.book_id == book.id:
                 return existing  # a repeat of a create that already landed
             raise HTTPException(status_code=409, detail="Id already in use")
-    category = Category(**payload.model_dump(exclude_none=True), user_id=current_user.id)
+    category = Category(**payload.model_dump(exclude_none=True), book_id=book.id, user_id=current_user.id)
     db.add(category)
     db.commit()
     db.refresh(category)
@@ -66,10 +65,11 @@ def create_category(
 def list_categories(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
     return (
         db.query(Category)
-        .filter(or_(Category.user_id == current_user.id, Category.user_id.is_(None)))
+        .filter(or_(Category.book_id == book.id, Category.book_id.is_(None)))
         .all()
     )
 
@@ -79,12 +79,13 @@ def get_category(
     category_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
     category = (
         db.query(Category)
         .filter(
             Category.id == category_id,
-            or_(Category.user_id == current_user.id, Category.user_id.is_(None)),
+            or_(Category.book_id == book.id, Category.book_id.is_(None)),
         )
         .first()
     )
@@ -99,8 +100,9 @@ def update_category(
     payload: CategoryUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    category = _get_editable_category(db, category_id, current_user)
+    category = _get_editable_category(db, category_id, book)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(category, field, value)
     db.commit()
@@ -114,8 +116,9 @@ def delete_category(
     confirm: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    category = _get_editable_category(db, category_id, current_user)
+    category = _get_editable_category(db, category_id, book)
 
     referencing_count = (
         db.query(Transaction).filter(Transaction.category_id == category.id).count()

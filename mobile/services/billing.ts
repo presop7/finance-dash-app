@@ -8,18 +8,29 @@ import { useAuthStore } from "../store/useAuthStore";
 // our server; the app only opens Paddle's checkout and waits for the result.
 // Off until EXPO_PUBLIC_PADDLE_* are set (see plans/billing-setup.md, outside the repo).
 const TOKEN = process.env.EXPO_PUBLIC_PADDLE_CLIENT_TOKEN;
-const SANDBOX = process.env.EXPO_PUBLIC_PADDLE_ENV !== "production";
+// No silent default: a missing or mistyped env (or a token for the other
+// environment) keeps payments off and says why, so we never charge on the
+// wrong Paddle account.
+const ENV = process.env.EXPO_PUBLIC_PADDLE_ENV;
+const ENV_OK =
+  (ENV === "sandbox" && Boolean(TOKEN?.startsWith("test_"))) ||
+  (ENV === "production" && Boolean(TOKEN?.startsWith("live_")));
+if (TOKEN && !ENV_OK)
+  console.error(
+    `Paddle is off: EXPO_PUBLIC_PADDLE_ENV must be "sandbox" (test_ token) or "production" (live_ token), got "${ENV ?? "unset"}".`,
+  );
 const PRICE_IDS: Record<PlanId, string | undefined> = {
   monthly: process.env.EXPO_PUBLIC_PADDLE_PRICE_MONTHLY,
   yearly: process.env.EXPO_PUBLIC_PADDLE_PRICE_YEARLY,
 };
+const PRICE_BOOK_SLOT = process.env.EXPO_PUBLIC_PADDLE_PRICE_BOOK_SLOT;
 const DISCOUNT_IDS: Record<OfferPrice, string | undefined> = {
   trial: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL,
   milestone: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_MILESTONE,
   trialEnd: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END,
 };
 
-export const billingAvailable = Boolean(TOKEN && PRICE_IDS.monthly && PRICE_IDS.yearly);
+export const billingAvailable = Boolean(ENV_OK && PRICE_IDS.monthly && PRICE_IDS.yearly);
 export const canRestore = false;
 export const billingStore: PlanSource = "paddle";
 
@@ -36,7 +47,7 @@ function load(): Promise<PaddleJs> {
     script.onload = () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const P = (window as any).Paddle;
-      if (SANDBOX) P.Environment.set("sandbox");
+      if (ENV === "sandbox") P.Environment.set("sandbox");
       P.Initialize({ token: TOKEN, eventCallback: (e: PaddleEvent) => onEvent?.(e) });
       resolve(P);
     };
@@ -90,7 +101,7 @@ export async function buy(plan: StorePlan): Promise<BuyResult> {
       } else if (e.name === "checkout.closed") {
         onEvent = null;
         if (!paid) resolve("cancelled");
-        else void waitForPremium().then((ok) => resolve(ok ? "premium" : "pending"));
+        else void waitFor(isPremium).then((ok) => resolve(ok ? "premium" : "pending"));
       }
     };
     P.Checkout.open({
@@ -103,14 +114,47 @@ export async function buy(plan: StorePlan): Promise<BuyResult> {
   });
 }
 
-async function waitForPremium(): Promise<boolean> {
+const isPremium = () => {
+  const until = useFinanceStore.getState().plan.premiumUntil;
+  return until !== null && until > Date.now();
+};
+
+// Waits (up to ~20 s) for Paddle's webhook to have reached the server.
+async function waitFor(done: () => boolean): Promise<boolean> {
   for (let i = 0; i < 10; i++) {
     await new Promise((r) => setTimeout(r, 2000));
     await useFinanceStore.getState().hydrate();
-    const until = useFinanceStore.getState().plan.premiumUntil;
-    if (until !== null && until > Date.now()) return true;
+    if (done()) return true;
   }
   return false;
+}
+
+// One more book, bought once through Paddle's checkout.
+export async function buyBookSlot(): Promise<BuyResult | "unavailable"> {
+  if (!ENV_OK || !PRICE_BOOK_SLOT) return "unavailable";
+  const P = await load();
+  const email = useAuthStore.getState().session?.user.email;
+  const accountId = useFinanceStore.getState().plan.accountId;
+  const before = useFinanceStore.getState().bookLimit;
+  return new Promise((resolve) => {
+    let paid = false;
+    onEvent = (e) => {
+      if (e.name === "checkout.completed") {
+        paid = true;
+        P.Checkout.close();
+      } else if (e.name === "checkout.closed") {
+        onEvent = null;
+        if (!paid) resolve("cancelled");
+        else void waitFor(() => useFinanceStore.getState().bookLimit > before).then((ok) => resolve(ok ? "premium" : "pending"));
+      }
+    };
+    P.Checkout.open({
+      items: [{ priceId: PRICE_BOOK_SLOT, quantity: 1 }],
+      ...(email ? { customer: { email } } : {}),
+      customData: { user_id: accountId },
+      settings: { displayMode: "overlay", variant: "one-page" },
+    });
+  });
 }
 
 export async function restore(): Promise<number> {

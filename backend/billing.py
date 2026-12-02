@@ -12,6 +12,10 @@
 
 Google and Apple retry failed renewals themselves (grace period, then hold);
 Paddle runs its own dunning. We only mirror the state.
+
+Book slots (one more book, plan.book_limit) are one-time purchases, kept in
+the same table: one row per purchase, status "owned" or "refunded";
+users.book_slots counts the owned ones. App Store: not sold there yet.
 """
 import base64
 import hashlib
@@ -37,6 +41,7 @@ from models.user import User
 LIVE = ("active", "grace", "canceled")  # still Premium until expires_at
 ISSUE = ("grace", "on_hold")  # a payment failed: tell the user
 PADDLE_GRACE = timedelta(days=7)  # past_due: Premium kept while Paddle retries
+BOOK_SLOT = "fitrack_book_slot"  # Google Play product id (consumable)
 
 
 class BillingError(Exception):
@@ -120,6 +125,32 @@ def google_acknowledge(product_id: str, token: str) -> None:
         "POST",
         f"/purchases/subscriptions/{urllib.parse.quote(product_id, safe='')}/tokens/{urllib.parse.quote(token, safe='')}:acknowledge",
     )
+
+
+def google_product(product_id: str, token: str) -> dict:
+    return _google_api(
+        "GET",
+        f"/purchases/products/{urllib.parse.quote(product_id, safe='')}/tokens/{urllib.parse.quote(token, safe='')}",
+    )
+
+
+def google_consume(product_id: str, token: str) -> None:
+    # Consuming lets the same product be bought again (one more book each time).
+    _google_api(
+        "POST",
+        f"/purchases/products/{urllib.parse.quote(product_id, safe='')}/tokens/{urllib.parse.quote(token, safe='')}:consume",
+    )
+
+
+def from_google_product(data: dict, product_id: str) -> dict:
+    state = data.get("purchaseState")
+    return {
+        "status": {0: "owned", 2: "pending"}.get(state, "refunded"),
+        "expires_at": None,
+        "product_id": product_id,
+        "account": data.get("obfuscatedExternalAccountId"),
+        "consumed": data.get("consumptionState") == 1,
+    }
 
 
 GOOGLE_STATES = {
@@ -247,8 +278,18 @@ def from_paddle(sub: dict) -> dict:
     }
 
 
+# The key says which Paddle account it's for; anything else fails loudly
+# rather than defaulting to one (never calls the wrong account).
+def paddle_api_base(key: str) -> str:
+    if key.startswith("pdl_sdbx_"):
+        return "https://sandbox-api.paddle.com"
+    if key.startswith("pdl_live_"):
+        return "https://api.paddle.com"
+    raise RuntimeError("PADDLE_API_KEY must start with pdl_sdbx_ (sandbox) or pdl_live_ (live)")
+
+
 def paddle_portal_url(customer_id: str, subscription_id: str) -> str:
-    base = "https://sandbox-api.paddle.com" if settings.PADDLE_SANDBOX else "https://api.paddle.com"
+    base = paddle_api_base(settings.PADDLE_API_KEY)
     data = _http(
         "POST",
         f"{base}/customers/{urllib.parse.quote(customer_id, safe='')}/portal-sessions",
@@ -295,9 +336,11 @@ def recompute(db: Session, user: User | None) -> None:
     and whether a payment is failing right now."""
     if user is None:
         return
-    subs = db.query(Subscription).filter_by(user_id=user.id).all()
+    rows = db.query(Subscription).filter_by(user_id=user.id).all()
+    user.book_slots = sum(1 for s in rows if s.product_id == BOOK_SLOT and s.status == "owned")
+    subs = [s for s in rows if s.product_id != BOOK_SLOT]
     if not subs:
-        return  # nothing bought: leave premium_until (e.g. set by hand) alone
+        return  # no subscription bought: leave premium_until (e.g. set by hand) alone
     now = datetime.now(timezone.utc)
     live = [s for s in subs if s.status in LIVE and s.expires_at and s.expires_at > now]
     best = max(live, key=lambda s: s.expires_at) if live else None

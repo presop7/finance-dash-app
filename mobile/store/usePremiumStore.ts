@@ -33,7 +33,8 @@ export type PremiumReason =
   | "tips"
   | "trackers"
   | "trialStarted"
-  | "trialEnded";
+  | "trialEnded"
+  | "books";
 
 type PremiumStore = OfferState & {
   modal: PremiumReason | null; // the Premium screen, when open

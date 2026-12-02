@@ -50,6 +50,8 @@ export type ApiTransaction = {
   created_at: string;
   client_generated_id: string;
   goal_id?: string | null;
+  created_by?: string | null;
+  updated_by?: string | null;
 };
 export type ApiTransactionCreate = {
   title: string;
@@ -106,6 +108,22 @@ export type ApiTransactionChanges = { transactions: ApiTransaction[]; deleted_id
 export type ApiUserSettingsUpdate = Partial<
   Pick<ApiUser, "currency" | "hide_balance" | "time_format" | "date_format" | "offer_state">
 >;
+
+export type ApiBook = {
+  id: string;
+  name: string;
+  color: string | null;
+  currency: string;
+  is_personal: boolean;
+  role: "owner" | "editor";
+  owner_name: string;
+  member_count: number;
+  read_only: boolean;
+  joined_at: string;
+};
+export type ApiBookList = { books: ApiBook[]; limit: number };
+export type ApiBookMember = { user_id: string; display_name: string; email: string; role: "owner" | "editor"; joined_at: string };
+export type ApiInvite = { id: string; email: string; expires_at: string };
 
 // A 409 delete-conflict body from the backend's delete-with-reassign flow.
 export type DeleteConflictDetail = {
@@ -164,6 +182,23 @@ export const financeApi = {
     api.post<ApiGoalAllocation>(`/goals/${goalId}/allocations`, body),
   deleteGoalAllocation: (goalId: string, allocationId: string) =>
     api.delete<void>(`/goals/${goalId}/allocations/${allocationId}`),
+
+  // Books (the open one is sent with every request, see api.ts)
+  listBooks: () => api.get<ApiBookList>("/books"),
+  createBook: (body: { name: string; color: string | null; currency: string }) => api.post<ApiBook>("/books", body),
+  updateBook: (id: string, body: { name?: string; color?: string | null; currency?: string }) =>
+    api.patch<ApiBook>(`/books/${id}`, body),
+  deleteBook: (id: string) => api.delete<void>(`/books/${id}`),
+  convertBookCurrency: (id: string, body: { from_currency: string; to_currency: string; rate: number }) =>
+    api.post<ApiBook>(`/books/${id}/convert-currency`, body),
+  listBookMembers: (id: string) => api.get<ApiBookMember[]>(`/books/${id}/members`),
+  removeBookMember: (id: string, userId: string) => api.delete<void>(`/books/${id}/members/${userId}`),
+  leaveBook: (id: string) => api.post<void>(`/books/${id}/leave`, {}),
+  createInvite: (id: string, email: string) =>
+    api.post<ApiInvite & { token: string }>(`/books/${id}/invites`, { email }),
+  listInvites: (id: string) => api.get<ApiInvite[]>(`/books/${id}/invites`),
+  cancelInvite: (id: string, inviteId: string) => api.delete<void>(`/books/${id}/invites/${inviteId}`),
+  joinBook: (token: string) => api.post<ApiBook>("/books/join", { token }),
 
   // Multipart: title/description/app_info as fields, each picture as an
   // `attachments` part. The backend emails it to the developer.

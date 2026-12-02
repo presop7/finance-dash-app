@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -39,6 +39,8 @@ class User(Base):
     offer_state: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # Paid plan (billing.py): where it comes from (google / apple / paddle),
     # and the source whose payment is failing now, if any.
+    # Extra books bought one at a time (plan.book_limit).
+    book_slots: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     premium_source: Mapped[str | None] = mapped_column(String, nullable=True)
     billing_issue: Mapped[str | None] = mapped_column(String, nullable=True)
 

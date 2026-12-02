@@ -53,6 +53,8 @@ def google_verify(body: GooglePurchase, db: Session = Depends(get_db), user: Use
     """The app just bought (or restored) a subscription: read it from Google."""
     if not billing.google_configured():
         raise _not_configured()
+    if body.product_id == billing.BOOK_SLOT:
+        return _google_book_slot(body, db, user)
     try:
         data = billing.google_subscription(body.purchase_token)
     except billing.BillingError as exc:
@@ -77,6 +79,28 @@ def google_verify(body: GooglePurchase, db: Session = Depends(get_db), user: Use
     return user
 
 
+def _google_book_slot(body: GooglePurchase, db: Session, user: User):
+    """One more book, bought once (consumable): recorded, then consumed."""
+    try:
+        data = billing.google_product(body.product_id, body.purchase_token)
+    except billing.BillingError as exc:
+        logger.warning("google book slot verify failed: %s", exc)
+        raise HTTPException(status_code=400, detail={"code": "purchase_not_found"})
+    state = billing.from_google_product(data, body.product_id)
+    existing = _row(db, "google", body.purchase_token)
+    if billing.owner_conflict(db, user, state["account"]) or (existing and existing.user_id != user.id):
+        raise _owned_elsewhere()
+    billing.save(db, user.id, "google", body.purchase_token, state, data)
+    db.commit()
+    if state["status"] == "owned" and not state["consumed"]:
+        try:
+            billing.google_consume(body.product_id, body.purchase_token)
+        except billing.BillingError as exc:  # the app consumes too (finishTransaction)
+            logger.warning("google consume failed: %s", exc)
+    db.refresh(user)
+    return user
+
+
 @router.post("/google/rtdn", status_code=204)
 def google_rtdn(request_body: dict, token: str = "", db: Session = Depends(get_db)):
     """Real-time developer notifications (Pub/Sub push). The push URL carries
@@ -90,7 +114,16 @@ def google_rtdn(request_body: dict, token: str = "", db: Session = Depends(get_d
         return Response(status_code=204)  # not a notification: drop it (no retries)
     if message.get("packageName") != settings.GOOGLE_PLAY_PACKAGE:
         return Response(status_code=204)
-    note = message.get("subscriptionNotification") or message.get("voidedPurchaseNotification") or {}
+    voided = message.get("voidedPurchaseNotification") or {}
+    if voided.get("productType") == 2:  # a one-time product (book slot) was refunded
+        row = _row(db, "google", voided.get("purchaseToken", ""))
+        if row is not None:
+            row.status = "refunded"
+            db.flush()
+            billing.recompute(db, db.get(User, row.user_id))
+            db.commit()
+        return Response(status_code=204)
+    note = message.get("subscriptionNotification") or voided
     purchase_token = note.get("purchaseToken")
     if not purchase_token:
         return Response(status_code=204)  # test notification, one-time products
@@ -168,7 +201,14 @@ async def paddle_webhook(request: Request, db: Session = Depends(get_db)):
     if not billing.paddle_signature_ok(request.headers.get("Paddle-Signature", ""), body, settings.PADDLE_WEBHOOK_SECRET):
         raise HTTPException(status_code=401)
     event = json.loads(body)
-    if not str(event.get("event_type", "")).startswith("subscription."):
+    event_type = str(event.get("event_type", ""))
+    if event_type == "transaction.completed":
+        _paddle_book_slot(db, event.get("data") or {})
+        return Response(status_code=204)
+    if event_type in ("adjustment.created", "adjustment.updated"):
+        _paddle_refund(db, event.get("data") or {})
+        return Response(status_code=204)
+    if not event_type.startswith("subscription."):
         return Response(status_code=204)
     sub = event.get("data") or {}
     state = billing.from_paddle(sub)
@@ -182,6 +222,32 @@ async def paddle_webhook(request: Request, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
+def _paddle_book_slot(db: Session, tx: dict) -> None:
+    """A one-time book slot bought on the web (subscription payments also
+    send transaction.completed; those are skipped here)."""
+    prices = [(i.get("price") or {}).get("id") for i in tx.get("items") or []]
+    if not settings.PADDLE_PRICE_BOOK_SLOT or settings.PADDLE_PRICE_BOOK_SLOT not in prices or tx.get("subscription_id"):
+        return
+    user = billing.user_by_id(db, (tx.get("custom_data") or {}).get("user_id"))
+    if user is None:
+        logger.warning("paddle book slot %s without a known user", tx.get("id"))
+        return
+    state = {"status": "owned", "expires_at": None, "product_id": billing.BOOK_SLOT}
+    billing.save(db, user.id, "paddle", tx["id"], state, {"customer_id": tx.get("customer_id")})
+    db.commit()
+
+
+def _paddle_refund(db: Session, adjustment: dict) -> None:
+    if adjustment.get("action") != "refund" or adjustment.get("status") != "approved":
+        return
+    row = _row(db, "paddle", adjustment.get("transaction_id") or "")
+    if row is not None and row.product_id == billing.BOOK_SLOT:
+        row.status = "refunded"
+        db.flush()
+        billing.recompute(db, db.get(User, row.user_id))
+        db.commit()
+
+
 @router.post("/paddle/portal")
 def paddle_portal(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """A link to Paddle's page for managing the subscription (card, cancel)."""
@@ -190,6 +256,7 @@ def paddle_portal(db: Session = Depends(get_db), user: User = Depends(get_curren
     sub = (
         db.query(Subscription)
         .filter_by(user_id=user.id, source="paddle")
+        .filter(Subscription.product_id.is_distinct_from(billing.BOOK_SLOT))
         .order_by(Subscription.updated_at.desc())
         .first()
     )

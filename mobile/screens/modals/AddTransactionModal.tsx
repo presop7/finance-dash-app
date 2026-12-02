@@ -44,6 +44,7 @@ import { sortItems, txProblems } from "../../utils/categorySort";
 import { useUsage } from "../../hooks/useUsage";
 import { FREE } from "../../constants/plan";
 import { requirePremium } from "../../store/usePremiumStore";
+import { bookColor, bookName } from "../../utils/books";
 
 type TransactionType = "expense" | "income";
 
@@ -103,6 +104,7 @@ export default function AddTransactionModal({
 
   const isEditing = Boolean(editTransaction);
   const insets = useSafeAreaInsets();
+  const openBook = useFinanceStore((s) => s.books.find((b) => b.id === s.activeBookId));
 
   const [type, setType] = useState<TransactionType>("expense");
   const [title, setTitle] = useState("");
@@ -433,9 +435,17 @@ export default function AddTransactionModal({
 
           {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.title}>
-              {isEditing ? t("addTx.editTitle") : t("addTx.newTitle")}
-            </Text>
+            <View style={styles.titleBox}>
+              <Text style={styles.title}>
+                {isEditing ? t("addTx.editTitle") : t("addTx.newTitle")}
+              </Text>
+              {/* Not Personal: say which book, in its colour (last check before saving). */}
+              {openBook && !openBook.is_personal && (
+                <Text style={[styles.addingTo, { color: bookColor(openBook, Colors.primary) }]} numberOfLines={1}>
+                  {t("books.addingTo", { name: bookName(openBook, t) })}
+                </Text>
+              )}
+            </View>
             <ModalCloseButton onPress={handleClose} />
           </View>
 
@@ -831,6 +841,8 @@ function createStyles(Colors: ColorsType) {
     fontWeight: "600",
     color: Colors.textPrimary,
   },
+  titleBox: { flex: 1 },
+  addingTo: { fontSize: FONT.small, fontWeight: "600", marginTop: 2 },
   typeToggle: {
     flexDirection: "row",
     marginHorizontal: 16,

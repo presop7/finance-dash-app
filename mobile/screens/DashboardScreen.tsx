@@ -20,6 +20,7 @@ import { scrollIntoView, useTutorialStore, useTutorialTarget } from "../store/us
 import { GlobalStyles } from "../constants/styles";
 import { useScreenTop } from "../hooks/useScreenTop";
 import { getGreeting, firstNameFromUser } from "../utils/greeting";
+import BookPill from "../components/BookPill";
 import type { AnalyticsInitialFilter } from "./AnalyticsScreen";
 import { useTranslation } from "react-i18next";
 import { FONT } from "../constants/typography";
@@ -148,8 +149,13 @@ function DashboardScreen({
       >
         {/* Header */}
         <View style={[styles.header, GlobalStyles.screenPadding, { paddingTop: screenTop }]}>
-          <Text style={styles.greeting}>{greeting.text}</Text>
-          <Text style={styles.name}>{displayName} {greeting.emoji}</Text>
+          <View style={styles.headerText}>
+            <Text style={styles.greeting}>{greeting.text}</Text>
+            <Text style={styles.name} numberOfLines={1}>
+              {displayName} {greeting.emoji}
+            </Text>
+          </View>
+          <BookPill />
         </View>
 
         {/* Balance Card — always pinned at the top, not collapsible/draggable */}
@@ -186,7 +192,11 @@ function createStyles(Colors: ColorsType) {
     },
     header: {
       paddingBottom: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
     },
+    headerText: { flex: 1 },
     greeting: {
       fontSize: FONT.small,
       color: Colors.textMuted,

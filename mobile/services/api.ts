@@ -26,7 +26,30 @@ export class ApiError extends Error {
   }
 }
 
+// Which book a request works in (X-Book-Id; none = Personal). Normally the
+// open book; a queued change is sent with the book it was made in (inBook).
+// Read synchronously when the request starts, so a book switch while it's
+// in flight can't change it.
+let activeBook: () => string | null = () => null;
+let bookScope: string | null | undefined;
+export function setActiveBookGetter(get: () => string | null): void {
+  activeBook = get;
+}
+export function inBook<T>(bookId: string | null, call: () => Promise<T>): Promise<T> {
+  const previous = bookScope;
+  bookScope = bookId;
+  try {
+    return call();
+  } finally {
+    bookScope = previous;
+  }
+}
+
+// The book a request started right now goes to.
+export const requestBook = (): string | null => (bookScope !== undefined ? bookScope : activeBook());
+
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const book = requestBook();
   // A FormData body needs its Content-Type left unset so fetch can add the
   // multipart boundary itself — forcing application/json would break it.
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -43,6 +66,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     headers: {
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
       Authorization: `Bearer ${session.access_token}`,
+      ...(book ? { "X-Book-Id": book } : {}),
       ...options.headers,
     },
   });

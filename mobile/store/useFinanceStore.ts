@@ -15,8 +15,9 @@ import {
   ApiUser,
   ApiGoal,
   ApiGoalAllocation,
+  ApiBook,
 } from "../services/financeApi";
-import { ApiError } from "../services/api";
+import { ApiError, inBook, setActiveBookGetter } from "../services/api";
 import { isDemoId } from "../utils/demoTransactions";
 import i18n from "../i18n";
 import { defaultCategoryKey, defaultFundKey } from "../constants/defaultNames";
@@ -184,15 +185,17 @@ export type EntityOp = {
   goalId?: string; // allocations: which goal
   body?: Record<string, unknown>;
   status: OpStatus;
+  bookId?: string; // the book it was made in (none: Personal)
 };
 
-export type PendingOp =
+export type PendingOp = (
   // clientGeneratedId doubles as the local placeholder row id until it syncs
   // error: the server's reason, kept once an op has failed (shown when the
   // sync bar is tapped).
   | { kind: "create"; clientGeneratedId: string; payload: TransactionFields; status: OpStatus; error?: string }
   | { kind: "update"; transactionId: string; payload: TransactionFields; status: OpStatus; error?: string }
-  | { kind: "delete"; transactionId: string; status: OpStatus; error?: string };
+  | { kind: "delete"; transactionId: string; status: OpStatus; error?: string }
+) & { bookId?: string }; // the book it was made in (none: Personal)
 
 type FinanceStore = {
   // --- synced from the backend, cached on-device per user ---
@@ -221,6 +224,25 @@ type FinanceStore = {
   // Server time of the last transaction sync; the next one asks for changes since.
   transactionsSyncedAt: string | null;
   reset: () => void;
+
+  // --- books (backend books.py; the open one goes with every request, see
+  // services/api.ts) ---
+  books: ApiBook[];
+  // How many books the account may be in (own and joined, Personal included).
+  bookLimit: number;
+  // The open book; null = Personal (also before the book list first loads).
+  activeBookId: string | null;
+  // The other books' data while they aren't open (BOOK_FIELDS), by bookKey.
+  bookCache: Record<string, Partial<FinanceStore>>;
+  switchBook: (id: string | null) => void;
+  loadBooks: () => Promise<void>;
+  // Creates it and opens it.
+  createBook: (fields: { name: string; color: string; currency: string }) => Promise<ApiBook>;
+  updateBook: (id: string, fields: { name?: string; color?: string }) => Promise<void>;
+  // The owner deletes it (for everyone); a member leaves it.
+  removeBook: (id: string) => Promise<void>;
+  // Accepts an invite and opens the book.
+  joinBook: (token: string) => Promise<ApiBook>;
 
   updateSettings: (changes: Partial<Settings>) => Promise<void>;
 
@@ -524,6 +546,93 @@ function mapSettings(u: ApiUser): Settings {
   };
 }
 
+// ---- Books ----
+
+// Each book's own data. The open book's sits in the store's usual fields, so
+// every screen reads it as before; switching swaps it with the cached copy.
+const BOOK_FIELDS = [
+  "transactions",
+  "expenseCategories",
+  "incomeCategories",
+  "fundCategories",
+  "goals",
+  "transactionsSyncedAt",
+  "lastSyncedAt",
+  "fundCardOrder",
+  "goalOrder",
+  "categoryOrder",
+  "lastUsed",
+  "alertRules",
+  "goalsNotified",
+] as const;
+
+const bookKey = (id: string | null | undefined) => id ?? "personal";
+
+function pickBook(state: FinanceStore): Partial<FinanceStore> {
+  const out: Record<string, unknown> = {};
+  for (const field of BOOK_FIELDS) out[field] = state[field];
+  // Tour sample rows are memory-only.
+  out.transactions = state.transactions.filter((t) => !isDemoId(t.id));
+  return out as Partial<FinanceStore>;
+}
+
+// A book opened for the first time on this device: empty until it loads. Its
+// reminders start like a new account's, minus the daily one — the reminders
+// of every book are scheduled (useDailyReminderSync), and Personal has it.
+const emptyBook = (personal: boolean): Partial<FinanceStore> => ({
+  transactions: [],
+  expenseCategories: [],
+  incomeCategories: [],
+  fundCategories: [],
+  goals: [],
+  transactionsSyncedAt: null,
+  lastSyncedAt: null,
+  fundCardOrder: [],
+  goalOrder: [],
+  categoryOrder: [],
+  lastUsed: {},
+  alertRules: personal ? DEFAULT_ALERT_RULES : DEFAULT_ALERT_RULES.filter((r) => r.type !== "dailyReminder"),
+  goalsNotified: [],
+});
+
+// JSON turns Transaction.date into a string; rebuild the Dates.
+const reviveDates = (list: Transaction[] | undefined): Transaction[] =>
+  (list ?? []).map((t) => ({ ...t, date: new Date(t.date) }));
+
+// A change to one book's transactions, wherever they are now: on screen when
+// it's the open book, otherwise in its cached copy (a queued change synced
+// after switching away from its book).
+function withBookTransactions(
+  state: FinanceStore,
+  bookId: string | undefined,
+  change: (list: Transaction[]) => Transaction[],
+): Partial<FinanceStore> {
+  const key = bookKey(bookId);
+  if (key === bookKey(state.activeBookId)) return { transactions: change(state.transactions) };
+  const cached = state.bookCache[key];
+  if (!cached?.transactions) return {};
+  return { bookCache: { ...state.bookCache, [key]: { ...cached, transactions: change(reviveDates(cached.transactions)) } } };
+}
+
+// The currency a book's new transactions are saved in.
+const bookCurrency = (state: FinanceStore, bookId: string | undefined): string =>
+  state.books.find((b) => (bookId ? b.id === bookId : b.is_personal))?.currency ?? state.settings.currency;
+
+// The book list from the server. If the open book isn't in it any more
+// (deleted, or this account was removed from it), Personal opens instead.
+function applyBooks(set: FinanceSet, get: FinanceGet, list: { books: ApiBook[]; limit: number }): boolean {
+  set({ books: list.books, bookLimit: list.limit });
+  const open = get().activeBookId;
+  if (open && !list.books.some((b) => b.id === open)) {
+    get().switchBook(null);
+    return true;
+  }
+  return false;
+}
+
+const isBookGone = (err: unknown) =>
+  err instanceof ApiError && err.status === 404 && (err.body as { detail?: { code?: string } })?.detail?.code === "book_not_found";
+
 // ---- Offline queue helpers ----
 
 // Identifies the transaction an op belongs to. Collapsing guarantees at most
@@ -581,15 +690,16 @@ const syncedIds = new Map<string, string>();
 const resolveId = (id: string) => syncedIds.get(id) ?? id;
 
 async function sendCreate(op: Extract<PendingOp, { kind: "create" }>, currency: string) {
+  const book = op.bookId ?? null;
   try {
-    return await financeApi.createTransaction(
-      toCreatePayload(op.payload, currency, op.clientGeneratedId),
+    return await inBook(book, () =>
+      financeApi.createTransaction(toCreatePayload(op.payload, currency, op.clientGeneratedId)),
     );
   } catch (err) {
     // 409: an earlier attempt landed but its response was lost (common on a
     // slow network). Look the row up so we still learn its real id.
     if (!isAlreadySettled(err, "create")) throw err;
-    const existing = (await financeApi.listTransactions()).find(
+    const existing = (await inBook(book, () => financeApi.listTransactions())).find(
       (t) => t.client_generated_id === op.clientGeneratedId,
     );
     if (!existing) throw err;
@@ -616,7 +726,7 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
 
   try {
     if (op.kind === "create") {
-      const created = await sendCreate(op, get().settings.currency);
+      const created = await sendCreate(op, bookCurrency(get(), op.bookId));
       if (activeUserId() !== userId) return;
       const real = mapTransaction(created);
       syncedIds.set(op.clientGeneratedId, real.id);
@@ -628,7 +738,7 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
         set((state) => ({
           pendingOps: [
             ...state.pendingOps,
-            { kind: "delete", transactionId: real.id, status: "pending" },
+            { kind: "delete", transactionId: real.id, status: "pending", bookId: op.bookId },
           ],
         }));
       } else if (now !== sent && now.kind === "create") {
@@ -637,40 +747,37 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
         set((state) => ({
           pendingOps: state.pendingOps.map((o) =>
             opKey(o) === key
-              ? { kind: "update", transactionId: real.id, payload: now.payload, status: "pending" }
+              ? { kind: "update", transactionId: real.id, payload: now.payload, status: "pending", bookId: op.bookId }
               : o,
           ),
-          transactions: state.transactions.map((t) =>
-            t.id === op.clientGeneratedId ? { ...t, id: real.id } : t,
+          ...withBookTransactions(state, op.bookId, (list) =>
+            list.map((t) => (t.id === op.clientGeneratedId ? { ...t, id: real.id } : t)),
           ),
         }));
       } else {
         // Swap the local placeholder (still keyed by clientGeneratedId) for the
         // server row, which carries the real id.
-        set((state) => ({
-          transactions: state.transactions.map((t) =>
-            t.id === op.clientGeneratedId ? real : t,
-          ),
-        }));
+        set((state) =>
+          withBookTransactions(state, op.bookId, (list) => list.map((t) => (t.id === op.clientGeneratedId ? real : t))),
+        );
         dropOp();
       }
       return;
     }
 
     if (op.kind === "update") {
-      const updated = await financeApi.updateTransaction(
-        op.transactionId,
-        toUpdatePayload(op.payload),
+      const updated = await inBook(op.bookId ?? null, () =>
+        financeApi.updateTransaction(op.transactionId, toUpdatePayload(op.payload)),
       );
       if (activeUserId() !== userId) return;
       // A newer edit/delete queued meanwhile wins; it's sent next.
       if (current() !== sent) return;
       const real = mapTransaction(updated);
-      set((state) => ({
-        transactions: state.transactions.map((t) => (t.id === op.transactionId ? real : t)),
-      }));
+      set((state) =>
+        withBookTransactions(state, op.bookId, (list) => list.map((t) => (t.id === op.transactionId ? real : t))),
+      );
     } else {
-      await financeApi.deleteTransaction(op.transactionId);
+      await inBook(op.bookId ?? null, () => financeApi.deleteTransaction(op.transactionId));
       if (activeUserId() !== userId) return;
     }
     dropOp();
@@ -679,11 +786,11 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
     if (current() !== sent) return; // superseded — the newer op gets sent next
     if (op.kind !== "create" && isAlreadySettled(err, op.kind)) {
       // Server already reflects the intent (row gone, deleted elsewhere).
-      set((state) => ({
-        transactions: state.transactions.map((t) =>
-          t.id === op.transactionId ? { ...t, isPending: false } : t,
+      set((state) =>
+        withBookTransactions(state, op.bookId, (list) =>
+          list.map((t) => (t.id === op.transactionId ? { ...t, isPending: false } : t)),
         ),
-      }));
+      );
       dropOp();
       return;
     }
@@ -707,23 +814,27 @@ async function runEntityOp(op: EntityOp, set: FinanceSet, get: FinanceGet): Prom
   const drop = () => set((state) => ({ entityOps: state.entityOps.filter((o) => o.opId !== op.opId) }));
   mark("syncing");
   const body = op.body ?? {};
-  try {
+  const send = (): Promise<unknown> => {
     if (op.entity === "category") {
-      if (op.action === "create") await financeApi.createCategory(body as never);
-      else if (op.action === "update") await financeApi.updateCategory(op.id, body as never);
-      else await financeApi.deleteCategory(op.id, true);
-    } else if (op.entity === "fund") {
-      if (op.action === "create") await financeApi.createFundCategory(body as never);
-      else if (op.action === "update") await financeApi.updateFundCategory(op.id, body as never);
-      else await financeApi.deleteFundCategory(op.id, true);
-    } else if (op.entity === "goal") {
-      if (op.action === "create") await financeApi.createGoal(body as never);
-      else if (op.action === "update") await financeApi.updateGoal(op.id, body as never);
-      else await financeApi.deleteGoal(op.id);
-    } else {
-      if (op.action === "create") await financeApi.addGoalAllocation(op.goalId!, body as never);
-      else await financeApi.deleteGoalAllocation(op.goalId!, op.id);
+      if (op.action === "create") return financeApi.createCategory(body as never);
+      if (op.action === "update") return financeApi.updateCategory(op.id, body as never);
+      return financeApi.deleteCategory(op.id, true);
     }
+    if (op.entity === "fund") {
+      if (op.action === "create") return financeApi.createFundCategory(body as never);
+      if (op.action === "update") return financeApi.updateFundCategory(op.id, body as never);
+      return financeApi.deleteFundCategory(op.id, true);
+    }
+    if (op.entity === "goal") {
+      if (op.action === "create") return financeApi.createGoal(body as never);
+      if (op.action === "update") return financeApi.updateGoal(op.id, body as never);
+      return financeApi.deleteGoal(op.id);
+    }
+    if (op.action === "create") return financeApi.addGoalAllocation(op.goalId!, body as never);
+    return financeApi.deleteGoalAllocation(op.goalId!, op.id);
+  };
+  try {
+    await inBook(op.bookId ?? null, send);
     if (activeUserId() !== userId) return;
     drop();
   } catch (err) {
@@ -837,6 +948,7 @@ async function addCategory(set: FinanceSet, get: FinanceGet, type: CategoryType,
     set((state) => ({
       [key]: [...state[key], { id, label: category.label, icon: category.icon as Category["icon"], color: category.color }],
       entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
         entity: "category",
         action: "create",
         id,
@@ -855,6 +967,7 @@ async function updateCategory(set: FinanceSet, get: FinanceGet, type: CategoryTy
         c.id === id ? { ...c, label: changes.label, icon: changes.icon as Category["icon"], color: changes.color, defaultKey: undefined } : c,
       ),
       entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
         entity: "category",
         action: "update",
         id,
@@ -877,7 +990,8 @@ async function deleteCategory(set: FinanceSet, get: FinanceGet, type: CategoryTy
             o.kind !== "delete" && o.payload.category === id ? { ...o, payload: { ...o.payload, category: unassigned } } : o,
           )
         : state.pendingOps,
-      entityOps: enqueueEntity(state.entityOps, { entity: "category", action: "delete", id }),
+      entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined, entity: "category", action: "delete", id }),
     }));
     void flushQueue(set, get);
 }
@@ -946,7 +1060,9 @@ export const useFinanceStore = create<FinanceStore>()(
         // belongs to the previous user — applying it would show their data to
         // the new one and persist it into the new user's slot.
         const userId = activeUserId();
-        const userSwitched = () => activeUserId() !== userId;
+        // Same for switching books: the answers belong to the book that was open.
+        const bookAtStart = get().activeBookId;
+        const userSwitched = () => activeUserId() !== userId || get().activeBookId !== bookAtStart;
 
         // Flush queued writes before reading, so the fetched state already
         // includes them. This is also what retries failed ops: any sync —
@@ -981,15 +1097,20 @@ export const useFinanceStore = create<FinanceStore>()(
         const since = syncedAt ? new Date(new Date(syncedAt).getTime() - SYNC_OVERLAP_MS).toISOString() : "1970-01-01T00:00:00Z";
 
         try {
-          const [me, apiCategories, apiFundCategories, changes, apiGoals] = await Promise.all([
+          const [me, apiCategories, apiFundCategories, changes, apiGoals, apiBooks] = await Promise.all([
             financeApi.getMe(),
             financeApi.listCategories(),
             financeApi.listFundCategories(),
             financeApi.listTransactionChanges(since),
             // Not fatal: keeps the last-known goals if this one call fails.
             financeApi.listGoals().catch(() => null),
+            // Not fatal either (a backend from before books has none: the app
+            // then simply stays in Personal).
+            financeApi.listBooks().catch(() => null),
           ]);
           if (userSwitched()) return;
+          if (apiBooks && applyBooks(set, get, apiBooks)) return; // the open book is gone
+          const openBook = apiBooks?.books.find((b) => b.id === bookAtStart);
 
           const settingsStale = get().settingsVersion !== settingsVersionAtFetch;
 
@@ -1023,7 +1144,8 @@ export const useFinanceStore = create<FinanceStore>()(
           set({
             status: "loaded",
             lastSyncedAt: Date.now(),
-            ...(settingsStale ? {} : { settings: mapSettings(me) }),
+            // The currency is the open book's (Personal's is the account's).
+            ...(settingsStale ? {} : { settings: { ...mapSettings(me), ...(openBook ? { currency: openBook.currency } : {}) } }),
             plan: mapPlan(me),
             serverOfferState: me.offer_state ?? {},
             transactionsSyncedAt: changes.server_time,
@@ -1048,6 +1170,12 @@ export const useFinanceStore = create<FinanceStore>()(
           if (apiGoals) migrateSavingsTrackers(get);
         } catch (err) {
           if (userSwitched()) return;
+          // The open book was deleted, or this account removed from it.
+          if (bookAtStart && isBookGone(err)) {
+            get().switchBook(null);
+            void get().loadBooks().catch(() => {});
+            return;
+          }
           const message = err instanceof Error ? err.message : "Failed to load your data";
           // A failed refresh keeps the cached data on screen — the hard error
           // screen is only for having nothing to show at all.
@@ -1077,7 +1205,73 @@ export const useFinanceStore = create<FinanceStore>()(
           // can't touch it) and comes back when they sign in again.
           pendingOps: [],
           entityOps: [],
+          books: [],
+          bookLimit: 2,
+          activeBookId: null,
+          bookCache: {},
         }),
+
+      books: [],
+      bookLimit: 2,
+      activeBookId: null,
+      bookCache: {},
+
+      switchBook: (id) => {
+        const state = get();
+        if (id === state.activeBookId) return;
+        const { [bookKey(id)]: cached, ...others } = state.bookCache;
+        const book = state.books.find((b) => (id ? b.id === id : b.is_personal));
+        set({
+          bookCache: { ...others, [bookKey(state.activeBookId)]: pickBook(state) },
+          ...(cached ? { ...cached, transactions: reviveDates(cached.transactions) } : emptyBook(id === null)),
+          activeBookId: id,
+          ...(book ? { settings: { ...state.settings, currency: book.currency } } : {}),
+          status: cached?.lastSyncedAt ? "loaded" : "loading",
+          syncError: null,
+          justAddedId: null,
+        });
+        void get().hydrate();
+      },
+
+      loadBooks: async () => {
+        applyBooks(set, get, await financeApi.listBooks());
+      },
+
+      createBook: async ({ name, color, currency }) => {
+        const book = await financeApi.createBook({ name, color, currency });
+        await get().loadBooks();
+        get().switchBook(book.id);
+        return book;
+      },
+
+      updateBook: async (id, fields) => {
+        await financeApi.updateBook(id, fields);
+        await get().loadBooks();
+      },
+
+      removeBook: async (id) => {
+        const book = get().books.find((b) => b.id === id);
+        if (book?.role === "owner") await financeApi.deleteBook(id);
+        else await financeApi.leaveBook(id);
+        if (get().activeBookId === id) get().switchBook(null);
+        // Its copy here and anything still waiting to be sent to it go too.
+        set((state) => {
+          const { [id]: _gone, ...bookCache } = state.bookCache;
+          return {
+            bookCache,
+            pendingOps: state.pendingOps.filter((o) => o.bookId !== id),
+            entityOps: state.entityOps.filter((o) => o.bookId !== id),
+          };
+        });
+        await get().loadBooks();
+      },
+
+      joinBook: async (token) => {
+        const book = await financeApi.joinBook(token);
+        await get().loadBooks();
+        get().switchBook(book.id);
+        return book;
+      },
 
       updateSettings: async (changes) => {
         // Claim the latest version up front so a slower, superseded call
@@ -1095,9 +1289,15 @@ export const useFinanceStore = create<FinanceStore>()(
         // flip/revert/flip glitch.
         set({ settingsVersion: myVersion, settings: { ...previousSettings, ...changes } });
 
+        // In another book than Personal the currency belongs to that book.
+        const bookId = get().activeBookId;
         try {
+          if (bookId && changes.currency) {
+            await financeApi.updateBook(bookId, { currency: changes.currency });
+            void get().loadBooks().catch(() => {});
+          }
           const me = await financeApi.updateSettings({
-            currency: changes.currency,
+            currency: bookId ? undefined : changes.currency,
             hide_balance: changes.hideBalance,
             time_format: changes.timeFormat,
             date_format: changes.dateFormat,
@@ -1112,7 +1312,7 @@ export const useFinanceStore = create<FinanceStore>()(
           // optimistic one — often while Android's native switch thumb
           // animation was still mid-flight — truncating it into a snap on
           // fast networks while staying smooth on slower ones.
-          const confirmed = mapSettings(me);
+          const confirmed = { ...mapSettings(me), ...(bookId ? { currency: get().settings.currency } : {}) };
           const current = get().settings;
           const changed = (Object.keys(confirmed) as (keyof Settings)[]).some(
             (key) => confirmed[key] !== current[key],
@@ -1134,7 +1334,7 @@ export const useFinanceStore = create<FinanceStore>()(
           lastAddedAt: Date.now(),
           pendingOps: [
             ...state.pendingOps,
-            { kind: "create", clientGeneratedId, payload: transaction, status: "pending" },
+            { kind: "create", clientGeneratedId, payload: transaction, status: "pending", bookId: state.activeBookId ?? undefined },
           ],
           transactions: [
             { ...transaction, id: clientGeneratedId, isPending: true },
@@ -1176,7 +1376,7 @@ export const useFinanceStore = create<FinanceStore>()(
                 )
               : [
                   ...state.pendingOps,
-                  { kind: "update", transactionId: id, payload: changes, status: "pending" },
+                  { kind: "update", transactionId: id, payload: changes, status: "pending", bookId: state.activeBookId ?? undefined },
                 ];
 
           return {
@@ -1208,7 +1408,7 @@ export const useFinanceStore = create<FinanceStore>()(
           return {
             pendingOps: hasPendingCreate
               ? withoutThisRow
-              : [...withoutThisRow, { kind: "delete", transactionId: id, status: "pending" }],
+              : [...withoutThisRow, { kind: "delete", transactionId: id, status: "pending", bookId: state.activeBookId ?? undefined }],
             transactions: state.transactions.filter((t) => t.id !== id),
           };
         });
@@ -1229,6 +1429,7 @@ export const useFinanceStore = create<FinanceStore>()(
           fundCardOrder: [id, ...sortByOrder(state.fundCategories, state.fundCardOrder).map((f) => f.id)],
           justAddedId: id,
           entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
             entity: "fund",
             action: "create",
             id,
@@ -1245,6 +1446,7 @@ export const useFinanceStore = create<FinanceStore>()(
             f.id === id ? { ...f, ...changes, defaultKey: undefined } : f,
           ),
           entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
             entity: "fund",
             action: "update",
             id,
@@ -1276,7 +1478,8 @@ export const useFinanceStore = create<FinanceStore>()(
                 allocations: g.allocations.map((a) => (a.fundId === id ? { ...a, fundId: unassigned } : a)),
               }))
             : state.goals,
-          entityOps: enqueueEntity(state.entityOps, { entity: "fund", action: "delete", id }),
+          entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined, entity: "fund", action: "delete", id }),
         }));
         void flushQueue(set, get);
       },
@@ -1323,6 +1526,7 @@ export const useFinanceStore = create<FinanceStore>()(
           goalOrder: [id, ...sortByOrder(state.goals, state.goalOrder).map((g) => g.id)],
           justAddedId: id,
           entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
             entity: "goal",
             action: "create",
             id,
@@ -1339,6 +1543,7 @@ export const useFinanceStore = create<FinanceStore>()(
             g.id === id ? { ...g, name: fields.name, target: fields.target, icon: fields.icon, color: fields.color ?? g.color } : g,
           ),
           entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
             entity: "goal",
             action: "update",
             id,
@@ -1356,7 +1561,8 @@ export const useFinanceStore = create<FinanceStore>()(
           pendingOps: state.pendingOps.map((o) =>
             o.kind !== "delete" && o.payload.goalId === id ? { ...o, payload: { ...o.payload, goalId: undefined } } : o,
           ),
-          entityOps: enqueueEntity(state.entityOps, { entity: "goal", action: "delete", id }),
+          entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined, entity: "goal", action: "delete", id }),
         }));
         void flushQueue(set, get);
       },
@@ -1368,6 +1574,7 @@ export const useFinanceStore = create<FinanceStore>()(
             g.id === goalId ? { ...g, allocations: [...g.allocations, { id, fundId, amount, date: Date.now() }] } : g,
           ),
           entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined,
             entity: "allocation",
             action: "create",
             id,
@@ -1383,13 +1590,17 @@ export const useFinanceStore = create<FinanceStore>()(
           goals: state.goals.map((g) =>
             g.id === goalId ? { ...g, allocations: g.allocations.filter((a) => a.id !== allocationId) } : g,
           ),
-          entityOps: enqueueEntity(state.entityOps, { entity: "allocation", action: "delete", id: allocationId, goalId }),
+          entityOps: enqueueEntity(state.entityOps, {
+            bookId: state.activeBookId ?? undefined, entity: "allocation", action: "delete", id: allocationId, goalId }),
         }));
         void flushQueue(set, get);
       },
 
       convertCurrency: async (to, rate) => {
-        await financeApi.convertCurrency({ from_currency: get().settings.currency, to_currency: to, rate });
+        const body = { from_currency: get().settings.currency, to_currency: to, rate };
+        const bookId = get().activeBookId;
+        if (bookId) await financeApi.convertBookCurrency(bookId, body);
+        else await financeApi.convertCurrency(body);
         set((state) => ({
           alertRules: state.alertRules.map((r) =>
             r.amount ? { ...r, amount: Math.round(r.amount * rate * 100) / 100 } : r,
@@ -1477,42 +1688,40 @@ export const useFinanceStore = create<FinanceStore>()(
         tips: state.tips,
         displayNameOverride: state.displayNameOverride,
         // per-user
-        fundCardOrder: state.fundCardOrder,
-        goalOrder: state.goalOrder,
         lastAddedAt: state.lastAddedAt,
-        categoryOrder: state.categoryOrder,
-        lastUsed: state.lastUsed,
         autoOrderByLastUsed: state.autoOrderByLastUsed,
         categorySort: state.categorySort,
-        alertRules: state.alertRules,
         pendingOps: state.pendingOps,
-        // Tour sample rows are memory-only: never written to disk.
-        transactions: state.transactions.filter((t) => !isDemoId(t.id)),
-        expenseCategories: state.expenseCategories,
-        incomeCategories: state.incomeCategories,
-        fundCategories: state.fundCategories,
-        goals: state.goals,
         entityOps: state.entityOps,
-        goalsNotified: state.goalsNotified,
         plan: state.plan,
-        transactionsSyncedAt: state.transactionsSyncedAt,
         settings: state.settings,
-        lastSyncedAt: state.lastSyncedAt,
+        books: state.books,
+        bookLimit: state.bookLimit,
+        activeBookId: state.activeBookId,
+        // per-book: every book's copy, the open one's fresh from the screen.
+        bookCache: { ...state.bookCache, [bookKey(state.activeBookId)]: pickBook(state) },
+        // Builds from before books kept the book's data at the top level: an
+        // undefined here isn't written, which clears those old copies.
+        ...Object.fromEntries(BOOK_FIELDS.map((field) => [field, undefined])),
       }),
       // JSON.stringify turns Transaction.date into an ISO string; JSON.parse
       // doesn't revive it, so rebuild the Dates rather than making every
       // consumer handle a string.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<FinanceStore>;
+        // The open book's copy goes to the usual fields. Saved by a build from
+        // before books, the data is at the top level already: it's Personal's.
+        const openKey = bookKey(saved.activeBookId);
+        const { [openKey]: openCopy, ...bookCache } = saved.bookCache ?? {};
+        const open = saved.bookCache ? (openCopy ?? emptyBook(!saved.activeBookId)) : {};
         return {
           ...current,
           ...saved,
+          ...open,
+          bookCache,
           // Tips added later start on, not missing.
           tips: { ...current.tips, ...saved.tips },
-          transactions: (saved.transactions ?? []).map((t) => ({
-            ...t,
-            date: new Date(t.date),
-          })),
+          transactions: reviveDates((open as Partial<FinanceStore>).transactions ?? saved.transactions),
           pendingOps: (saved.pendingOps ?? []).map((op) => {
             // An op stuck in "syncing" means the app died mid-replay; reset it
             // to "pending" so it's retried instead of skipped forever.
@@ -1543,6 +1752,8 @@ export const useFinanceStore = create<FinanceStore>()(
     },
   ),
 );
+
+setActiveBookGetter(() => useFinanceStore.getState().activeBookId);
 
 // Connectivity feeds the offline queue: writes are queued while disconnected and
 // replayed on the offline -> online transition (handled in setConnected).

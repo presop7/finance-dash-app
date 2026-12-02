@@ -24,6 +24,9 @@ import Constants from "expo-constants";
 import { financeApi } from "../services/financeApi";
 import FeedbackModal from "./modals/FeedbackModal";
 import ShareAppModal from "./modals/ShareAppModal";
+import BooksModal from "./modals/BooksModal";
+import ShareBookModal from "./modals/ShareBookModal";
+import { bookColor, bookName } from "../utils/books";
 import ChangePasswordModal from "./modals/ChangePasswordModal";
 import TipsModal from "./modals/TipsModal";
 import { requirePremium, usePlan, usePremiumStore } from "../store/usePremiumStore";
@@ -68,6 +71,9 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
   const [addingSamples, setAddingSamples] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [showBooks, setShowBooks] = useState(false);
+  const [showShareBook, setShowShareBook] = useState(false);
+  const openBook = useFinanceStore((s) => s.books.find((b) => (s.activeBookId ? b.id === s.activeBookId : b.is_personal)));
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const language = useFinanceStore((s) => s.language);
@@ -731,6 +737,44 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
           </TouchableOpacity>
         </View>
 
+        {/* Only once the server has sent the book list (a backend without books sends none). */}
+        {openBook && (
+          <>
+        <Text style={[styles.sectionLabel, GlobalStyles.screenPadding]}>{t("books.section")}</Text>
+        <View style={styles.card}>
+          <TouchableOpacity style={styles.row} onPress={() => setShowBooks(true)} activeOpacity={0.7}>
+            <View style={styles.rowIcon}>
+              <Ionicons name="book-outline" size={18} color={Colors.primary} />
+            </View>
+            <View style={styles.rowInfo}>
+              <Text style={styles.rowTitle}>{t("books.manage")}</Text>
+              <View style={styles.titleRow}>
+                <View style={[styles.bookDot, { backgroundColor: bookColor(openBook, Colors.primary) }]} />
+                <Text style={styles.rowSubtitle} numberOfLines={1}>
+                  {bookName(openBook, t)}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+          {openBook && !openBook.is_personal && (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity style={styles.row} onPress={() => setShowShareBook(true)} activeOpacity={0.7}>
+                <View style={styles.rowIcon}>
+                  <Ionicons name="people-outline" size={18} color={Colors.primary} />
+                </View>
+                <View style={styles.rowInfo}>
+                  <Text style={styles.rowTitle}>{t("books.share")}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+          </>
+        )}
+
         <Text style={[styles.sectionLabel, GlobalStyles.screenPadding]}>{t("settings.categoriesStorage")}</Text>
         <View style={styles.card} ref={categoriesRef} collapsable={false}>
           <TouchableOpacity
@@ -969,6 +1013,8 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
 
       <FeedbackModal visible={showFeedback} onClose={() => setShowFeedback(false)} />
       <ShareAppModal visible={showShare} onClose={() => setShowShare(false)} />
+      <BooksModal visible={showBooks} onClose={() => setShowBooks(false)} />
+      <ShareBookModal visible={showShareBook} onClose={() => setShowShareBook(false)} />
       <ChangePasswordModal visible={showChangePassword} onClose={() => setShowChangePassword(false)} />
       <TipsModal visible={showTips} onClose={() => setShowTips(false)} />
       <CategorySettingsModal visible={showCategorySettings} onClose={() => setShowCategorySettings(false)} />
@@ -1014,6 +1060,7 @@ function createStyles(Colors: ColorsType) {
   rowInfo: { flex: 1 },
   // A title with the Premium mark (a diamond) after it, on Premium features.
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  bookDot: { width: 8, height: 8, borderRadius: 4 },
   premiumRow: { marginBottom: 20 },
   // Flashed by "Show me" from a floating tip; invisible otherwise.
   highlightFrame: { borderWidth: 2, borderRadius: 14, borderColor: "transparent" },

@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
+from books import book_owner, current_book
 from database import get_db
 from default_categories import UNASSIGNED
+from models.book import Book
 from models.fund_category import FundCategory
 from models.goal import GoalAllocation
 from models.transaction import Transaction
@@ -16,12 +18,10 @@ from schemas.fund_category import FundCategoryCreate, FundCategoryOut, FundCateg
 router = APIRouter(prefix="/fund_categories", tags=["fund_categories"])
 
 
-def _get_owned_fund_category(
-    db: Session, fund_category_id: uuid.UUID, current_user: User
-) -> FundCategory:
+def _get_book_fund_category(db: Session, fund_category_id: uuid.UUID, book: Book) -> FundCategory:
     fund_category = (
         db.query(FundCategory)
-        .filter(FundCategory.id == fund_category_id, FundCategory.user_id == current_user.id)
+        .filter(FundCategory.id == fund_category_id, FundCategory.book_id == book.id)
         .first()
     )
     if fund_category is None:
@@ -36,17 +36,18 @@ def _refuse_unassigned(fund_category: FundCategory) -> None:
         raise HTTPException(status_code=400, detail="The Unassigned fund can't be changed")
 
 
-def _get_or_create_unassigned_fund_category(db: Session, current_user: User) -> FundCategory:
+def _get_or_create_unassigned_fund_category(db: Session, book: Book, current_user: User) -> FundCategory:
     fund_category = (
         db.query(FundCategory)
-        .filter(FundCategory.user_id == current_user.id, FundCategory.name == "Unassigned")
+        .filter(FundCategory.book_id == book.id, FundCategory.name == UNASSIGNED)
         .first()
     )
     if fund_category is None:
         fund_category = FundCategory(
+            book_id=book.id,
             user_id=current_user.id,
-            name="Unassigned",
-            currency=current_user.currency,
+            name=UNASSIGNED,
+            currency=book.currency,
             icon="help-circle-outline",
             color="#5F5E5A",
         )
@@ -60,20 +61,23 @@ def create_fund_category(
     payload: FundCategoryCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
     if payload.id is not None:
         existing = db.get(FundCategory, payload.id)
         if existing is not None:
-            if existing.user_id == current_user.id:
+            if existing.book_id == book.id:
                 return existing  # a repeat of a create that already landed
             raise HTTPException(status_code=409, detail="Id already in use")
     own = (
         db.query(FundCategory)
-        .filter(FundCategory.user_id == current_user.id, FundCategory.name != UNASSIGNED)
+        .filter(FundCategory.book_id == book.id, FundCategory.name != UNASSIGNED)
         .count()
     )
-    require_premium_for(current_user, own, FREE_FUNDS, "funds")
-    fund_category = FundCategory(**payload.model_dump(exclude_none=True), user_id=current_user.id)
+    require_premium_for(book_owner(db, book), own, FREE_FUNDS, "funds")
+    fund_category = FundCategory(
+        **payload.model_dump(exclude_none=True), book_id=book.id, user_id=current_user.id
+    )
     db.add(fund_category)
     db.commit()
     db.refresh(fund_category)
@@ -84,8 +88,9 @@ def create_fund_category(
 def list_fund_categories(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    return db.query(FundCategory).filter(FundCategory.user_id == current_user.id).all()
+    return db.query(FundCategory).filter(FundCategory.book_id == book.id).all()
 
 
 @router.get("/{fund_category_id}", response_model=FundCategoryOut)
@@ -93,8 +98,9 @@ def get_fund_category(
     fund_category_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    return _get_owned_fund_category(db, fund_category_id, current_user)
+    return _get_book_fund_category(db, fund_category_id, book)
 
 
 @router.patch("/{fund_category_id}", response_model=FundCategoryOut)
@@ -103,8 +109,9 @@ def update_fund_category(
     payload: FundCategoryUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    fund_category = _get_owned_fund_category(db, fund_category_id, current_user)
+    fund_category = _get_book_fund_category(db, fund_category_id, book)
     _refuse_unassigned(fund_category)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(fund_category, field, value)
@@ -119,8 +126,9 @@ def delete_fund_category(
     confirm: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    book: Book = Depends(current_book),
 ):
-    fund_category = _get_owned_fund_category(db, fund_category_id, current_user)
+    fund_category = _get_book_fund_category(db, fund_category_id, book)
     _refuse_unassigned(fund_category)
 
     referencing_count = (
@@ -147,7 +155,7 @@ def delete_fund_category(
     if referencing_count > 0 or has_allocations:
         # Money set aside for goals from this fund moves along with its
         # transactions, so the goals keep their progress.
-        unassigned = _get_or_create_unassigned_fund_category(db, current_user)
+        unassigned = _get_or_create_unassigned_fund_category(db, book, current_user)
         db.query(Transaction).filter(Transaction.fund_category_id == fund_category.id).update(
             {Transaction.fund_category_id: unassigned.id}
         )

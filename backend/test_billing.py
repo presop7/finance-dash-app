@@ -89,3 +89,21 @@ try:
 except billing.BillingError:
     pass
 print("billing self-check passed")
+
+# ---- Book slots (one-time) ----
+slot = billing.from_google_product({"purchaseState": 0, "consumptionState": 0, "obfuscatedExternalAccountId": "u3"}, billing.BOOK_SLOT)
+assert slot["status"] == "owned" and slot["account"] == "u3" and not slot["consumed"] and slot["expires_at"] is None
+assert billing.from_google_product({"purchaseState": 1}, billing.BOOK_SLOT)["status"] == "refunded"
+assert billing.from_google_product({"purchaseState": 2}, billing.BOOK_SLOT)["status"] == "pending"
+print("book slot mapping passed")
+
+# ---- Paddle environment comes from the key, never a default ----
+assert billing.paddle_api_base("pdl_sdbx_x") == "https://sandbox-api.paddle.com"
+assert billing.paddle_api_base("pdl_live_x") == "https://api.paddle.com"
+for bad in ("", "test_x", "x"):
+    try:
+        billing.paddle_api_base(bad)
+        raise AssertionError(f"{bad!r} must be refused")
+    except RuntimeError:
+        pass
+print("paddle env check passed")

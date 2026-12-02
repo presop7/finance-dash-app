@@ -11,6 +11,10 @@ from models.user import User
 
 FREE_FUNDS = 2  # "Unassigned" isn't counted
 FREE_GOALS = 1
+# Books an account may be in (own or joined, Personal included); more are
+# bought one at a time (user.book_slots).
+FREE_BOOKS = 2
+PREMIUM_BOOKS = 3
 
 
 def is_premium(user: User) -> bool:
@@ -25,3 +29,7 @@ def require_premium_for(user: User, used: int, free_limit: int, what: str) -> No
             status_code=403,
             detail={"code": "premium_required", "message": f"Free plan includes {free_limit} {what}."},
         )
+
+
+def book_limit(user: User) -> int:
+    return (PREMIUM_BOOKS if is_premium(user) else FREE_BOOKS) + user.book_slots

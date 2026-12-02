@@ -15,6 +15,8 @@ import i18n from "../i18n";
 // app restart.
 export function useDailyReminderSync() {
   const alertRules = useFinanceStore((s) => s.alertRules);
+  // Every book's reminders count, not only the open one's (the store's bookCache).
+  const bookCache = useFinanceStore((s) => s.bookCache);
   // Notifications turned off in Settings: every reminder is cancelled (on
   // the web that also tells the server to stop pushing them).
   const notificationsEnabled = useFinanceStore((s) => s.notificationsEnabled);
@@ -25,7 +27,8 @@ export function useDailyReminderSync() {
   const syncedIdsRef = useRef(new Set<string>());
 
   useEffect(() => {
-    const reminders = alertRules.filter((r) => r.type === "dailyReminder");
+    const everyBook = [alertRules, ...Object.values(bookCache).map((b) => b.alertRules ?? [])].flat();
+    const reminders = everyBook.filter((r) => r.type === "dailyReminder");
     const currentIds = new Set(reminders.map((r) => r.id));
 
     for (const staleId of syncedIdsRef.current) {
@@ -52,5 +55,5 @@ export function useDailyReminderSync() {
     if (notificationsEnabled) scheduleMonthlyReport(i18n.t("report.notifyTitle"), i18n.t("report.notifyBody"));
     else cancelMonthlyReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alertRules, notificationsEnabled]);
+  }, [alertRules, bookCache, notificationsEnabled]);
 }

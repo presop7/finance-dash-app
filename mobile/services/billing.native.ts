@@ -13,6 +13,7 @@ import {
   type Purchase,
 } from "expo-iap";
 import {
+  BOOK_SLOT_ID,
   BuyResult,
   OFFER_PLANS,
   OFFER_TAGS,
@@ -95,7 +96,8 @@ async function confirm(purchase: Purchase): Promise<void> {
   if (!purchase.purchaseToken) throw new Error("no purchase token");
   if (billingStore === "apple") await financeApi.verifyApplePurchase(purchase.purchaseToken);
   else await financeApi.verifyGooglePurchase(purchase.purchaseToken, purchase.productId);
-  await finishTransaction({ purchase, isConsumable: false });
+  // A book slot is consumed (it can be bought again); the server consumes it too.
+  await finishTransaction({ purchase, isConsumable: purchase.productId === BOOK_SLOT_ID });
 }
 
 // The purchase the Premium screen is waiting for.
@@ -163,6 +165,21 @@ export async function buy(plan: StorePlan): Promise<BuyResult> {
       },
     },
   });
+  return result;
+}
+
+// One more book. Google Play only for now: the server doesn't take App Store
+// ones yet. Resolves "premium" once the server has counted it.
+export async function buyBookSlot(): Promise<BuyResult | "unavailable"> {
+  if (billingStore === "apple") return "unavailable";
+  startBilling();
+  await connect();
+  const sku = BOOK_SLOT_ID;
+  const accountId = useFinanceStore.getState().plan.accountId ?? undefined;
+  const result = new Promise<BuyResult>((resolve, reject) => {
+    waiting = { sku, resolve, reject };
+  });
+  await requestPurchase({ type: "in-app", request: { google: { skus: [sku], obfuscatedAccountId: accountId } } });
   return result;
 }
 
