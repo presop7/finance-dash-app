@@ -646,7 +646,6 @@ const de: Locale = {
     android: "Öffne das Browsermenü (⋮) und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
     why: "Im Browser-Tab wird Fi-Track von Adressleiste und Tabs eingeengt und geht zwischen anderen Seiten leicht verloren. Installiert öffnet es sich im Vollbild über ein eigenes Symbol, wie jede andere App – und Benachrichtigungen funktionieren zuverlässig.",
     chromeWhy: "Andere Browser legen nur eine Verknüpfung an, die sich weiterhin im Browser öffnet – mit Adressleiste und Tabs.",
-    open: "App öffnen",
   },
   details: {
     title: "Buchungsdetails",

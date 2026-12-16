@@ -646,7 +646,6 @@ const es: Locale = {
     android: "abre el menú del navegador (⋮) y elige «Instalar aplicación» o «Añadir a pantalla de inicio».",
     why: "En una pestaña del navegador, Fi-Track queda apretado entre la barra de direcciones y las pestañas, y es fácil perderlo entre otras páginas. Instalado, se abre a pantalla completa desde su propio icono, como cualquier otra app, y las notificaciones funcionan de forma fiable.",
     chromeWhy: "Otros navegadores solo crean un acceso directo que se sigue abriendo dentro del navegador, con su barra de direcciones y pestañas.",
-    open: "Abrir app",
   },
   details: {
     title: "Detalles del movimiento",

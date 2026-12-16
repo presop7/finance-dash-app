@@ -661,7 +661,6 @@ const ro: Locale = {
     android: "deschide meniul browserului (⋮) și alege „Instalează aplicația” sau „Adaugă pe ecranul de pornire”.",
     why: "Într-o filă de browser, Fi-Track e înghesuit între bara de adrese și file și se pierde ușor printre alte pagini. Instalat, se deschide pe tot ecranul din propria pictogramă, ca orice altă aplicație — iar notificările funcționează fiabil.",
     chromeWhy: "Alte browsere creează doar o scurtătură care se deschide tot în browser, cu bara de adrese și filele lui.",
-    open: "Deschide aplicația",
   },
   details: {
     title: "Detaliile tranzacției",

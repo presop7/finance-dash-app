@@ -676,7 +676,6 @@ const pl: Locale = {
     android: "otwórz menu przeglądarki (⋮) i wybierz „Zainstaluj aplikację” lub „Dodaj do ekranu głównego”.",
     why: "W karcie przeglądarki Fi-Track jest ściśnięty między paskiem adresu a kartami i łatwo go zgubić wśród innych stron. Po zainstalowaniu otwiera się na pełnym ekranie z własnej ikony, jak każda inna aplikacja — a powiadomienia działają niezawodnie.",
     chromeWhy: "Inne przeglądarki tworzą tylko skrót, który nadal otwiera się w przeglądarce, z paskiem adresu i kartami.",
-    open: "Otwórz aplikację",
   },
   details: {
     title: "Szczegóły transakcji",

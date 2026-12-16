@@ -30,19 +30,23 @@ function SmallTipCard({ icon, title, text, action, onAction, onClose }: Props) {
   const styles = getThemedStyles(createStyles, Colors);
   return (
     <View style={styles.tip}>
-      <Ionicons name={icon} size={20} color={Colors.primary} />
-      <Text style={styles.text}>
-        <Text style={styles.bold}>{title} </Text>
-        {text}
-      </Text>
+      <View style={styles.row}>
+        <Ionicons name={icon} size={20} color={Colors.primary} />
+        <Text style={styles.text}>
+          <Text style={styles.bold}>{title} </Text>
+          {text}
+        </Text>
+        <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel={t("common.close")}>
+          <Ionicons name="close" size={18} color={Colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+      {/* Under the text, not beside it: beside it squeezed the text into a
+          thin column on a phone. */}
       {action && onAction && (
         <TouchableOpacity style={styles.button} onPress={onAction} activeOpacity={0.8}>
           <Text style={styles.buttonText}>{action}</Text>
         </TouchableOpacity>
       )}
-      <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel={t("common.close")}>
-        <Ionicons name="close" size={18} color={Colors.textMuted} />
-      </TouchableOpacity>
     </View>
   );
 }
@@ -125,8 +129,6 @@ const big = StyleSheet.create({
 function createStyles(Colors: ColorsType) {
   return StyleSheet.create({
     tip: {
-      flexDirection: "row",
-      alignItems: "center",
       gap: 10,
       padding: 12,
       borderRadius: 14,
@@ -139,9 +141,11 @@ function createStyles(Colors: ColorsType) {
       shadowOffset: { width: 0, height: 4 },
       elevation: 8,
     },
+    row: { flexDirection: "row", alignItems: "center", gap: 10 },
     text: { flex: 1, fontSize: FONT.small, lineHeight: 18, color: Colors.textSecondary },
     bold: { fontWeight: "700", color: Colors.textPrimary },
     button: {
+      alignSelf: "flex-end",
       backgroundColor: Colors.primary,
       borderRadius: 8,
       paddingHorizontal: 14,

@@ -98,20 +98,10 @@ export function useInstallTip(): Tip | null {
 
   if (!isBrowserTab) return null;
   if (isInstalled) {
-    return {
-      id: "install",
-      icon: "open-outline",
-      title: t("installTip.installedTitle"),
-      text: t("installTip.installed"),
-      // Android: an intent for this page with no app named lets the system
-      // pick its handler — the installed app (a Chrome WebAPK claims its
-      // site's links). With no such app, Chrome just stays on the page.
-      // iPhones have no way to open a Home Screen app from Safari.
-      action: isAndroidWeb ? t("installTip.open") : undefined,
-      onAction: () => {
-        window.location.href = `intent://${window.location.host}${window.location.pathname}#Intent;scheme=https;end`;
-      },
-    };
+    // No "Open app" button: a browser tab can't launch the installed app.
+    // Tried an intent link for this page — Chrome and Brave keep it in the
+    // tab and just reload, they never hand their own site to the app.
+    return { id: "install", icon: "open-outline", title: t("installTip.installedTitle"), text: t("installTip.installed") };
   }
   // Android, but not Chrome: only Chrome installs it as a real app, so send
   // the user there — Android opens this same page straight in Chrome (or,
