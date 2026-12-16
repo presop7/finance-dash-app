@@ -644,6 +644,9 @@ const it: Locale = {
     oneTap: "aprila come un'app, a schermo intero dalla schermata Home.",
     install: "Installa",
     android: "apri il menu del browser (⋮) e scegli «Installa app» o «Aggiungi a schermata Home».",
+    why: "In una scheda del browser Fi-Track è schiacciato tra la barra degli indirizzi e le schede, ed è facile perderlo tra le altre pagine. Installato, si apre a schermo intero dalla sua icona, come qualsiasi altra app, e le notifiche funzionano in modo affidabile.",
+    chromeWhy: "Gli altri browser creano solo un collegamento che si apre comunque nel browser, con barra degli indirizzi e schede.",
+    open: "Apri l'app",
   },
   details: {
     title: "Dettagli movimento",

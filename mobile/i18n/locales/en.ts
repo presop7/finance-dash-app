@@ -643,6 +643,9 @@ const en = {
     oneTap: "open it like an app, full screen and from your home screen.",
     install: "Install",
     android: "open your browser's menu (⋮) and choose \"Install app\" or \"Add to Home screen\".",
+    why: "In a browser tab Fi-Track is squeezed between the address bar and tabs, and it's easy to lose among other pages. Installed, it opens full screen from its own icon, like any other app — and notifications work reliably.",
+    chromeWhy: "Other browsers only add a shortcut that still opens inside the browser, with its address bar and tabs.",
+    open: "Open app",
   },
   details: {
     title: "Transaction Details",

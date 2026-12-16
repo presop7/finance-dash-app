@@ -645,6 +645,9 @@ const pt: Locale = {
     oneTap: "abra como um app, em tela cheia, direto da tela inicial.",
     install: "Instalar",
     android: "abra o menu do navegador (⋮) e escolha \"Instalar app\" ou \"Adicionar à tela inicial\".",
+    why: "Numa aba do navegador, o Fi-Track fica apertado entre a barra de endereço e as abas, e é fácil perdê-lo entre outras páginas. Instalado, abre em tela cheia a partir do próprio ícone, como qualquer outro app — e as notificações funcionam de forma confiável.",
+    chromeWhy: "Outros navegadores só criam um atalho que continua abrindo dentro do navegador, com barra de endereço e abas.",
+    open: "Abrir app",
   },
   details: {
     title: "Detalhes da transação",
