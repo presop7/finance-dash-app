@@ -33,6 +33,16 @@ const zh: Locale = {
   app: {
     pressBackAgain: "再按一次返回键退出",
     startingUp: "正在启动——首次加载最多可能需要一分钟。",
+    loadingPhrases: {
+      p1: "正在设置你的个人资料…",
+      p2: "正在准备你的类别和资金…",
+      p3: "正在准备你的仪表板…",
+      p4: "正在把你的硬币摆成整齐的小堆…",
+      p5: "正在教你的图表画画…",
+      p6: "正在打磨你的储蓄目标…",
+      p7: "以防万一，正在数到一百万…",
+      p8: "马上就好…",
+    },
     loadFailed: "无法加载你的数据",
     offlineBar_one: "你已离线——{{count}} 项更改等待同步",
     offlineBar_other: "你已离线——{{count}} 项更改等待同步",

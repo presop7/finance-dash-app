@@ -32,6 +32,16 @@ const es: Locale = {
   app: {
     pressBackAgain: "Pulsa atrás otra vez para salir",
     startingUp: "Iniciando — la primera carga puede tardar hasta un minuto.",
+    loadingPhrases: {
+      p1: "Configurando tu perfil…",
+      p2: "Preparando tus categorías y fondos…",
+      p3: "Preparando tu panel…",
+      p4: "Ordenando tus monedas en montoncitos…",
+      p5: "Enseñando a dibujar a tus gráficos…",
+      p6: "Puliendo tus metas de ahorro…",
+      p7: "Contando hasta un millón, por si acaso…",
+      p8: "Casi listo…",
+    },
     loadFailed: "No se pudieron cargar tus datos",
     offlineBar_one: "Sin conexión — {{count}} cambio pendiente de sincronizar",
     offlineBar_other: "Sin conexión — {{count}} cambios pendientes de sincronizar",
