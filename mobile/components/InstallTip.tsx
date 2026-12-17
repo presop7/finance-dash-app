@@ -79,6 +79,7 @@ if (isBrowserTab) {
 // offers its prompt; otherwise that browser's own steps. iPhones/iPads never
 // offer it (Share → Add to Home Screen is the only way), and Firefox on a
 // computer can't install web apps, so it's pointed to Chrome or Edge.
+// Not yet installed on a phone or tablet: the big card (see TipCard).
 export function useInstallTip(): Tip | null {
   const { t } = useTranslation();
   const [canPrompt, setCanPrompt] = useState(installPrompt !== null);
@@ -97,6 +98,9 @@ export function useInstallTip(): Tip | null {
 
   if (!isBrowserTab) return null;
   if (isInstalled) {
+    // No "Open app" button: a browser tab can't launch the installed app.
+    // Tried an intent link for this page — Chrome and Brave keep it in the
+    // tab and just reload, they never hand their own site to the app.
     return { id: "install", icon: "open-outline", title: t("installTip.installedTitle"), text: t("installTip.installed") };
   }
   // Android, but not Chrome: only Chrome installs it as a real app, so send
@@ -108,6 +112,7 @@ export function useInstallTip(): Tip | null {
       icon: "logo-chrome",
       title: t("installTip.chromeTitle"),
       text: t("installTip.chrome"),
+      detail: t("installTip.chromeWhy"),
       action: t("installTip.openInChrome"),
       onAction: () => {
         const fallback = encodeURIComponent("https://play.google.com/store/apps/details?id=com.android.chrome");
@@ -137,6 +142,8 @@ export function useInstallTip(): Tip | null {
     icon: "download-outline",
     title: t("installTip.title"),
     text,
+    // Phones and tablets: a browser tab spoils the app, so it says why.
+    detail: isDesktopWeb ? undefined : t("installTip.why"),
     action: canPrompt ? t("installTip.install") : undefined,
     onAction: async () => {
       const event = installPrompt;

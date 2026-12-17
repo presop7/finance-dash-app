@@ -21,6 +21,8 @@ export type Tip = {
   icon: ComponentProps<typeof Ionicons>["name"];
   title: string;
   text: string;
+  // Why it matters: a tip with one shows as the big, highlighted card.
+  detail?: string;
   action?: string;
   onAction?: () => void;
   // Called when it's closed (✕ or its button): for tips that must not come
@@ -85,6 +87,7 @@ export default function FloatingTips({ onShowNotifications }: { onShowNotificati
         icon={tip.icon}
         title={tip.title}
         text={tip.text}
+        detail={tip.detail}
         action={tip.action}
         onAction={
           tip.onAction &&
