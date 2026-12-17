@@ -114,8 +114,8 @@ const zh: Locale = {
       text: "你的那笔在最上面。点按查看详情。从边缘滑动可编辑或删除。",
     },
     "insights": {
-      title: "小贴士",
-      text: "点按卡片查看下一条。",
+      title: "分析",
+      text: "点按卡片查看下一条分析。",
     },
     "funds": {
       title: "你的账户",
@@ -496,7 +496,7 @@ const zh: Locale = {
     totalBalance: "总余额",
     freeToSpend: "可自由支配 {{amount}}",
     savings: "结余",
-    insights: "小贴士",
+    insights: "分析",
     topExpenses: "最大支出",
     yourFunds: "你的账户",
     recentTransactions: "最近交易",

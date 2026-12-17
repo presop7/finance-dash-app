@@ -112,8 +112,8 @@ const en = {
       text: "Yours is on top. Tap one for details. Swipe from the edge to edit or delete.",
     },
     "insights": {
-      title: "Tips",
-      text: "Tap the card for the next tip.",
+      title: "Insights",
+      text: "Tap the card for the next insight.",
     },
     "funds": {
       title: "Your funds",
