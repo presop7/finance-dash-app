@@ -644,6 +644,8 @@ const fr: Locale = {
     oneTap: "ouvrez-la comme une app, en plein écran depuis l'écran d'accueil.",
     install: "Installer",
     android: "ouvrez le menu du navigateur (⋮) et choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil ».",
+    why: "Dans un onglet du navigateur, Fi-Track est coincé entre la barre d'adresse et les onglets, et se perd facilement parmi d'autres pages. Installé, il s'ouvre en plein écran depuis sa propre icône, comme n'importe quelle autre app — et les notifications fonctionnent de façon fiable.",
+    chromeWhy: "Les autres navigateurs ne créent qu'un raccourci qui s'ouvre toujours dans le navigateur, avec sa barre d'adresse et ses onglets.",
   },
   details: {
     title: "Détails de l'opération",
