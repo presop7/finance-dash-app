@@ -42,6 +42,7 @@ const de: Locale = {
       p7: "Wir zählen bis eine Million, nur zur Sicherheit…",
       p8: "Gleich geschafft…",
     },
+    loadingReady: "Alles bereit — willkommen!",
     loadFailed: "Deine Daten konnten nicht geladen werden",
     offlineBar_one: "Du bist offline — {{count}} Änderung wartet auf Synchronisierung",
     offlineBar_other: "Du bist offline — {{count}} Änderungen warten auf Synchronisierung",

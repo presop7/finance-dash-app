@@ -42,6 +42,7 @@ const es: Locale = {
       p7: "Contando hasta un millón, por si acaso…",
       p8: "Casi listo…",
     },
+    loadingReady: "¡Todo listo, bienvenido!",
     loadFailed: "No se pudieron cargar tus datos",
     offlineBar_one: "Sin conexión — {{count}} cambio pendiente de sincronizar",
     offlineBar_other: "Sin conexión — {{count}} cambios pendientes de sincronizar",

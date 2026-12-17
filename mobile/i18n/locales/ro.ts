@@ -43,6 +43,7 @@ const ro: Locale = {
       p7: "Numărăm până la un milion, pentru orice eventualitate…",
       p8: "Aproape gata…",
     },
+    loadingReady: "Totul e gata — bun venit!",
     loadFailed: "Datele nu au putut fi încărcate",
     offlineBar_one: "Ești offline — {{count}} modificare așteaptă sincronizarea",
     offlineBar_few: "Ești offline — {{count}} modificări așteaptă sincronizarea",

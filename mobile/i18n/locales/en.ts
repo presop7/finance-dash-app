@@ -41,6 +41,7 @@ const en = {
       p7: "Counting to a million, just in case…",
       p8: "Almost there…",
     },
+    loadingReady: "All set — welcome!",
     loadFailed: "Couldn't load your data",
     offlineBar_one: "You're offline — {{count}} change waiting to sync",
     offlineBar_other: "You're offline — {{count}} changes waiting to sync",

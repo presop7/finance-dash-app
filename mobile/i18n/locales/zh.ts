@@ -43,6 +43,7 @@ const zh: Locale = {
       p7: "以防万一，正在数到一百万…",
       p8: "马上就好…",
     },
+    loadingReady: "一切就绪 — 欢迎！",
     loadFailed: "无法加载你的数据",
     offlineBar_one: "你已离线——{{count}} 项更改等待同步",
     offlineBar_other: "你已离线——{{count}} 项更改等待同步",

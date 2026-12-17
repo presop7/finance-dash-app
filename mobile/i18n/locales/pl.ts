@@ -44,6 +44,7 @@ const pl: Locale = {
       p7: "Liczymy do miliona, tak na wszelki wypadek…",
       p8: "Prawie gotowe…",
     },
+    loadingReady: "Gotowe — witaj!",
     loadFailed: "Nie udało się wczytać danych",
     offlineBar_one: "Jesteś offline — {{count}} zmiana czeka na synchronizację",
     offlineBar_few: "Jesteś offline — {{count}} zmiany czekają na synchronizację",

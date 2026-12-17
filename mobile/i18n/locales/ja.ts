@@ -43,6 +43,7 @@ const ja: Locale = {
       p7: "念のため100万まで数えています…",
       p8: "もうすぐです…",
     },
+    loadingReady: "準備完了 — ようこそ！",
     loadFailed: "データを読み込めませんでした",
     offlineBar_one: "オフラインです — {{count}}件の変更が同期待ちです",
     offlineBar_other: "オフラインです — {{count}}件の変更が同期待ちです",

@@ -43,6 +43,7 @@ const pt: Locale = {
       p7: "Contando até um milhão, só por garantia…",
       p8: "Quase lá…",
     },
+    loadingReady: "Tudo pronto — boas-vindas!",
     loadFailed: "Não foi possível carregar seus dados",
     offlineBar_one: "Você está offline — {{count}} alteração aguardando sincronização",
     offlineBar_other: "Você está offline — {{count}} alterações aguardando sincronização",
