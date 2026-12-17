@@ -328,12 +328,13 @@ function RootNavigator() {
   // app draws underneath at once instead of waiting for it.
   return (
     <View style={{ flex: 1 }}>
-      {!waiting && <AppContent />}
+      {!waiting && <AppContent covered={loaderVisible} />}
       {loaderVisible && (
         <View style={StyleSheet.absoluteFill}>
           <LoadingScreen
             note={slowLoad ? t("app.startingUp") : undefined}
             done={!waiting}
+            welcome={!session.user.user_metadata?.tutorial_done}
             onFinished={() => setLoaderVisible(false)}
           />
         </View>
@@ -565,7 +566,8 @@ function NavLabel({ text, size, style }: { text: string; size: number; style: St
   );
 }
 
-function AppContent() {
+// covered: the loading screen still lies on top (see RootNavigator).
+function AppContent({ covered }: { covered: boolean }) {
   const [showTransaction, setShowTransaction] = useState(false);
   const [categoriesModal, setCategoriesModal] = useState<CategoryTabType | null>(null);
   // Set only when categoriesModal was opened as a picker (from the
@@ -746,7 +748,7 @@ function AppContent() {
       <ImportCsvModal visible={showImportCsv} onClose={() => setShowImportCsv(false)} />
       <MonthlyReportModal />
       <WhatsNewModal />
-      <NamePromptModal />
+      <NamePromptModal hidden={covered} />
       <CurrencyPromptModal />
 
       <TransactionDetailModal

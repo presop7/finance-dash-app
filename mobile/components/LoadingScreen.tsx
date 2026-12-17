@@ -12,15 +12,17 @@ import { FONT } from "../constants/typography";
 // Once `done`, it plays its finish (bar fills, "Ready!" drops in, the screen
 // slides up) over the app, which is already drawing underneath, then calls
 // onFinished so the parent removes it. Shown only a blink (a cached launch)?
-// No show: it's removed at once.
+// No show: it's removed at once. A brand-new account (`welcome`) always gets
+// the whole show, held at least WELCOME_MS so a second phrase comes up.
 const PHRASE_MS = 2800;
 const BAR_MS = 60000;
 const BAR_W = 200;
 const MIN_SHOWN_FOR_OUTRO_MS = 600;
+const WELCOME_MS = 3500;
 
-type Props = { note?: string; done?: boolean; onFinished?: () => void };
+type Props = { note?: string; done?: boolean; welcome?: boolean; onFinished?: () => void };
 
-export default function LoadingScreen({ note, done = false, onFinished }: Props) {
+export default function LoadingScreen({ note, done = false, welcome = false, onFinished }: Props) {
   const { t } = useTranslation();
   const Colors = useThemeColors();
   const styles = getThemedStyles(createStyles, Colors);
@@ -38,29 +40,34 @@ export default function LoadingScreen({ note, done = false, onFinished }: Props)
 
   useEffect(() => {
     if (!done) return;
-    if (Date.now() - shownAt < MIN_SHOWN_FOR_OUTRO_MS) {
+    const shownFor = Date.now() - shownAt;
+    if (!welcome && shownFor < MIN_SHOWN_FOR_OUTRO_MS) {
       onFinished?.();
       return;
     }
-    bar.stopAnimation();
-    fade.stopAnimation();
-    setReady(true);
-    fade.setValue(0);
-    drop.setValue(-14);
-    Animated.sequence([
-      Animated.parallel([
-        Animated.timing(bar, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(fade, { toValue: 1, duration: 300, useNativeDriver: true }),
-        Animated.spring(drop, { toValue: 0, friction: 5, useNativeDriver: true }),
-      ]),
-      Animated.delay(450),
-      Animated.timing(slide, { toValue: -height, duration: 450, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-    ]).start(() => onFinished?.());
+    const timer = setTimeout(() => {
+      bar.stopAnimation();
+      fade.stopAnimation();
+      setReady(true);
+      fade.setValue(0);
+      drop.setValue(-14);
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(bar, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(fade, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.spring(drop, { toValue: 0, friction: 5, useNativeDriver: true }),
+        ]),
+        Animated.delay(450),
+        Animated.timing(slide, { toValue: -height, duration: 450, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      ]).start(() => onFinished?.());
+    }, welcome ? Math.max(0, WELCOME_MS - shownFor) : 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
 
+  // Breathing, creeping bar and phrases run until the finish starts.
   useEffect(() => {
-    if (done) return;
+    if (ready) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breath, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -82,7 +89,7 @@ export default function LoadingScreen({ note, done = false, onFinished }: Props)
       clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done]);
+  }, [ready]);
 
   const scale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] });
   // Slides a full-width fill in from the left: 0 → 1 is empty → full.
