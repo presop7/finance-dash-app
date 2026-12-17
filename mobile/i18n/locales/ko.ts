@@ -43,6 +43,7 @@ const ko: Locale = {
       p7: "혹시 몰라 백만까지 세고 있어요…",
       p8: "거의 다 됐어요…",
     },
+    loadingReady: "준비 완료 — 환영해요!",
     loadFailed: "데이터를 불러오지 못했습니다",
     offlineBar_one: "오프라인 — 변경 사항 {{count}}개가 동기화를 기다리고 있어요",
     offlineBar_other: "오프라인 — 변경 사항 {{count}}개가 동기화를 기다리고 있어요",

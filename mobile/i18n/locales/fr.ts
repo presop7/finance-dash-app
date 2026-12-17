@@ -42,6 +42,7 @@ const fr: Locale = {
       p7: "On compte jusqu'à un million, au cas où…",
       p8: "Presque prêt…",
     },
+    loadingReady: "Tout est prêt — bienvenue !",
     loadFailed: "Impossible de charger vos données",
     offlineBar_one: "Hors ligne — {{count}} modification en attente de synchronisation",
     offlineBar_other: "Hors ligne — {{count}} modifications en attente de synchronisation",

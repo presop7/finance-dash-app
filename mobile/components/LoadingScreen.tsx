@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
 import { ColorsType, lightColors } from "../constants/colors";
@@ -9,22 +9,58 @@ import { FONT } from "../constants/typography";
 // While the data loads (a cold server can take up to a minute): the icon
 // breathing, a rotating phrase and a bar that creeps toward 90%. The bar is
 // a guess, not real progress, so it never reaches the end by itself.
+// Once `done`, it plays its finish (bar fills, "Ready!" drops in, the screen
+// slides up) over the app, which is already drawing underneath, then calls
+// onFinished so the parent removes it. Shown only a blink (a cached launch)?
+// No show: it's removed at once.
 const PHRASE_MS = 2800;
 const BAR_MS = 60000;
 const BAR_W = 200;
+const MIN_SHOWN_FOR_OUTRO_MS = 600;
 
-export default function LoadingScreen({ note }: { note?: string }) {
+type Props = { note?: string; done?: boolean; onFinished?: () => void };
+
+export default function LoadingScreen({ note, done = false, onFinished }: Props) {
   const { t } = useTranslation();
   const Colors = useThemeColors();
   const styles = getThemedStyles(createStyles, Colors);
+  const { height } = useWindowDimensions();
   const phrases = Object.values(t("app.loadingPhrases", { returnObjects: true }) as Record<string, string>);
 
   const breath = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(1)).current;
+  const drop = useRef(new Animated.Value(0)).current;
   const bar = useRef(new Animated.Value(0)).current;
+  const slide = useRef(new Animated.Value(0)).current;
+  const shownAt = useRef(Date.now()).current;
   const [index, setIndex] = useState(0);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    if (!done) return;
+    if (Date.now() - shownAt < MIN_SHOWN_FOR_OUTRO_MS) {
+      onFinished?.();
+      return;
+    }
+    bar.stopAnimation();
+    fade.stopAnimation();
+    setReady(true);
+    fade.setValue(0);
+    drop.setValue(-14);
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(bar, { toValue: 1, duration: 350, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(fade, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.spring(drop, { toValue: 0, friction: 5, useNativeDriver: true }),
+      ]),
+      Animated.delay(450),
+      Animated.timing(slide, { toValue: -height, duration: 450, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+    ]).start(() => onFinished?.());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
+
+  useEffect(() => {
+    if (done) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breath, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -32,7 +68,7 @@ export default function LoadingScreen({ note }: { note?: string }) {
       ])
     );
     loop.start();
-    Animated.timing(bar, { toValue: 1, duration: BAR_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(bar, { toValue: 0.9, duration: BAR_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
 
     const timer = setInterval(() => {
       Animated.timing(fade, { toValue: 0, duration: 250, useNativeDriver: true }).start(({ finished }) => {
@@ -45,16 +81,19 @@ export default function LoadingScreen({ note }: { note?: string }) {
       loop.stop();
       clearInterval(timer);
     };
-  }, [breath, fade, bar]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
 
   const scale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] });
-  // Slides a full-width fill in from the left: 0 → 90% shown.
-  const translateX = bar.interpolate({ inputRange: [0, 1], outputRange: [-BAR_W, -BAR_W * 0.1] });
+  // Slides a full-width fill in from the left: 0 → 1 is empty → full.
+  const translateX = bar.interpolate({ inputRange: [0, 1], outputRange: [-BAR_W, 0] });
 
   return (
-    <View style={styles.container}>
+    <Animated.View style={[styles.container, { transform: [{ translateY: slide }] }]}>
       <Animated.Image source={require("../assets/icon.png")} style={[styles.logo, { transform: [{ scale }] }]} />
-      <Animated.Text style={[styles.phrase, { opacity: fade }]}>{phrases[index % phrases.length]}</Animated.Text>
+      <Animated.Text style={[styles.phrase, { opacity: fade, transform: [{ translateY: drop }] }]}>
+        {ready ? t("app.loadingReady") : phrases[index % phrases.length]}
+      </Animated.Text>
       <View style={styles.track}>
         <Animated.View style={[styles.fill, { transform: [{ translateX }] }]}>
           <LinearGradient
@@ -65,8 +104,8 @@ export default function LoadingScreen({ note }: { note?: string }) {
           />
         </Animated.View>
       </View>
-      {note ? <Text style={styles.note}>{note}</Text> : null}
-    </View>
+      {note && !ready ? <Text style={styles.note}>{note}</Text> : null}
+    </Animated.View>
   );
 }
 

@@ -285,6 +285,12 @@ function RootNavigator() {
     return () => clearTimeout(timer);
   }, [waiting]);
 
+  // Up while loading, and until its finish has played (see LoadingScreen).
+  const [loaderVisible, setLoaderVisible] = useState(waiting);
+  useEffect(() => {
+    if (waiting) setLoaderVisible(true);
+  }, [waiting]);
+
   useEffect(() => {
     if (userId) {
       // Re-read the cache first so it resolves against *this* user's slot
@@ -317,18 +323,13 @@ function RootNavigator() {
     return <AuthScreen />;
   }
 
-  // Brief, local-disk-only wait — determines whether there's a cached snapshot
-  // to render instead of a spinner.
-  if (waiting) {
-    return <LoadingScreen note={slowLoad ? t("app.startingUp") : undefined} />;
-  }
-
   // Dev link (the Play test version): accounts without access get the
   // request screen instead of the app.
   if (DEV_GATE && status === "loaded" && !plan.devAccess) {
     return <DevAccessScreen />;
   }
 
+  // A failed load: no finish to play, the loader just goes.
   if (status === "error") {
     return (
       <View style={styles.loadingContainer}>
@@ -346,7 +347,22 @@ function RootNavigator() {
     );
   }
 
-  return <AppContent />;
+  // The loading screen lies over the app and plays its finish there, so the
+  // app draws underneath at once instead of waiting for it.
+  return (
+    <View style={{ flex: 1 }}>
+      {!waiting && <AppContent />}
+      {loaderVisible && (
+        <View style={StyleSheet.absoluteFill}>
+          <LoadingScreen
+            note={slowLoad ? t("app.startingUp") : undefined}
+            done={!waiting}
+            onFinished={() => setLoaderVisible(false)}
+          />
+        </View>
+      )}
+    </View>
+  );
 }
 
 // Opens a transaction in the edit form from outside AppContent (the sync
