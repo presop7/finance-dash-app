@@ -307,6 +307,7 @@ const fr: Locale = {
     fixes: "Corrections et améliorations",
     gotIt: "Compris",
     feedback: "Un problème ? Dites-le-nous dans Réglages → Envoyer un avis.",
+    earlier: "Mises à jour précédentes",
     items: {
       freeToSpend: { title: "Disponible à dépenser", text: "Le solde de l'Accueil montre ce que vous pouvez vraiment dépenser, après l'argent mis de côté pour les objectifs." },
       search: { title: "Rechercher des transactions", text: "Touchez la loupe à côté de « Toutes les transactions » dans Analyses. N'importe quels mots, dans n'importe quel ordre." },
@@ -321,6 +322,9 @@ const fr: Locale = {
       required: { title: "Fini les transactions incomplètes", text: "La catégorie et le compte sont toujours choisis. Ce qui manque est marqué Obligatoire, et une confirmation est demandée avant d'enregistrer avec « Non attribué »." },
       lastUsed: { title: "Les derniers utilisés en premier", text: "Les catégories et comptes utilisés en dernier apparaissent en premier. Désactivable dans Réglages → Réglages des catégories. Le gestionnaire trie par dernière utilisation, A–Z, plus utilisées ou votre ordre." },
       stuckSync: { title: "Corriger ce qui ne se synchronise pas", text: "Touchez la barre « non synchronisé » pour voir quelle transaction est bloquée et pourquoi, et corrigez-la directement." },
+      books: { title: "Carnets", text: "Gérez des budgets séparés, par exemple la maison, un voyage ou un budget partagé. Partagez-en un par lien d'invitation ou code QR : Réglages → Carnets." },
+      createWhileAdding: { title: "Créer en ajoutant", text: "Dans le formulaire de transaction, « + Nouveau » ouvre le gestionnaire de catégories ou de fonds, prêt à en créer un." },
+      loadingScreen: { title: "Un démarrage plus agréable", text: "Pendant le chargement de vos données, l'app montre ce qu'elle fait, puis glisse vers le haut quand tout est prêt." },
     },
   },
   report: {

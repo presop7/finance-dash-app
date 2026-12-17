@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,7 +7,8 @@ import ModalCloseButton from "../../components/ModalCloseButton";
 import { ColorsType } from "../../constants/colors";
 import { CONTENT_MAX_WIDTH } from "../../constants/layout";
 import { FONT } from "../../constants/typography";
-import { WHATS_NEW, WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION } from "../../constants/whatsNew";
+import { RELEASES, Release, WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION } from "../../constants/whatsNew";
+import { currentLocale } from "../../i18n";
 import { useThemeColors, getThemedStyles } from "../../hooks/useThemeColors";
 import { useFinanceStore } from "../../store/useFinanceStore";
 import { useTutorialStore } from "../../store/useTutorialStore";
@@ -17,7 +18,8 @@ import { useTranslation } from "react-i18next";
 
 // "What's new": after an update, once per device, when the app has loaded
 // (never over the tour). Accounts with nothing in them yet skip it —
-// everything is new to them. Also opened from Settings → About.
+// everything is new to them. Also opened from Settings → About. The newest
+// release is shown; earlier ones unfold one by one below it.
 export default function WhatsNewModal({ blocked = false }: { blocked?: boolean }) {
   const Colors = useThemeColors();
   const { t } = useTranslation();
@@ -34,8 +36,21 @@ export default function WhatsNewModal({ blocked = false }: { blocked?: boolean }
     if (hasData) setOpen(true);
   }, [hydrated, status, touring, blocked, seenVersion, markSeen, setOpen]);
 
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (version: string) =>
+    setUnfolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(version)) next.add(version);
+      return next;
+    });
+  const [latest, ...earlier] = RELEASES;
+
   const close = () => setOpen(false);
-  const section = (title: string, items: typeof WHATS_NEW.new) => (
+  // Noon, so no time zone turns the date into the day before.
+  const date = (iso: string) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString(currentLocale(), { day: "numeric", month: "short", year: "numeric" });
+  const section = (title: string, items: Release["new"]) =>
+    items.length > 0 && (
     <>
       <Text style={styles.section}>{title}</Text>
       {items.map((item) => (
@@ -51,6 +66,12 @@ export default function WhatsNewModal({ blocked = false }: { blocked?: boolean }
       ))}
     </>
   );
+  const release = (r: Release) => (
+    <>
+      {section(t("whatsNew.new"), r.new)}
+      {section(t("whatsNew.fixes"), r.fixes)}
+    </>
+  );
 
   return (
     <Modal visible={open} animationType="slide" transparent onRequestClose={close}>
@@ -63,8 +84,21 @@ export default function WhatsNewModal({ blocked = false }: { blocked?: boolean }
             <ModalCloseButton onPress={close} />
           </View>
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-            {section(t("whatsNew.new"), WHATS_NEW.new)}
-            {section(t("whatsNew.fixes"), WHATS_NEW.fixes)}
+            {release(latest)}
+            {earlier.length > 0 && <Text style={[styles.section, styles.earlier]}>{t("whatsNew.earlier")}</Text>}
+            {earlier.map((r) => {
+              const isOpen = unfolded.has(r.version);
+              return (
+                <View key={r.version} style={styles.fold}>
+                  <TouchableOpacity style={styles.foldHeader} onPress={() => toggle(r.version)} accessibilityState={{ expanded: isOpen }}>
+                    <Text style={styles.foldTitle}>{r.version}</Text>
+                    <Text style={styles.foldDate}>{date(r.date)}</Text>
+                    <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={Colors.textMuted} />
+                  </TouchableOpacity>
+                  {isOpen && <View style={styles.foldBody}>{release(r)}</View>}
+                </View>
+              );
+            })}
             <Text style={styles.feedback}>{t("whatsNew.feedback")}</Text>
             <TouchableOpacity style={styles.button} onPress={close}>
               <Text style={styles.buttonText}>{t("whatsNew.gotIt")}</Text>
@@ -112,6 +146,12 @@ function createStyles(Colors: ColorsType) {
     itemText: { flex: 1, gap: 2 },
     itemTitle: { fontSize: FONT.body, fontWeight: "600", color: Colors.textPrimary },
     itemBody: { fontSize: FONT.small, color: Colors.textSecondary },
+    earlier: { marginTop: 14 },
+    fold: { borderRadius: 12, backgroundColor: Colors.surfaceSecondary },
+    foldHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 12 },
+    foldTitle: { fontSize: FONT.body, fontWeight: "600", color: Colors.textPrimary },
+    foldDate: { flex: 1, fontSize: FONT.small, color: Colors.textSecondary },
+    foldBody: { paddingHorizontal: 12, paddingBottom: 12, gap: 10 },
     feedback: { fontSize: FONT.small, color: Colors.textMuted, fontStyle: "italic", marginTop: 6 },
     button: { padding: 14, borderRadius: 14, alignItems: "center", backgroundColor: Colors.primary, marginTop: 4, marginBottom: 8 },
     buttonText: { fontSize: FONT.body, fontWeight: "700", color: "#fff" },

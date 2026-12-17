@@ -323,6 +323,7 @@ const pl: Locale = {
     fixes: "Poprawki i ulepszenia",
     gotIt: "Rozumiem",
     feedback: "Coś nie działa? Napisz nam w Ustawienia → Wyślij opinię.",
+    earlier: "Wcześniejsze aktualizacje",
     items: {
       freeToSpend: { title: "Do wydania", text: "Saldo na Pulpicie pokazuje, ile naprawdę możesz wydać po odliczeniu pieniędzy odłożonych na cele." },
       search: { title: "Wyszukiwanie transakcji", text: "Stuknij lupę obok „Wszystkie transakcje” w Analizie. Dowolne słowa, w dowolnej kolejności." },
@@ -337,6 +338,9 @@ const pl: Locale = {
       required: { title: "Koniec z niepełnymi transakcjami", text: "Kategoria i konto są zawsze wybrane. Brakujące pola są oznaczone jako wymagane, a przed zapisem z „Nieprzypisane” pojawia się pytanie." },
       lastUsed: { title: "Ostatnio używane najpierw", text: "Ostatnio używane kategorie i konta są na początku. Wyłączysz to w Ustawienia → Ustawienia kategorii. Menedżer kategorii sortuje wg ostatniego użycia, A–Z, najczęściej używanych lub własnej kolejności." },
       stuckSync: { title: "Napraw to, co się nie synchronizuje", text: "Stuknij pasek „nie zsynchronizowano”, aby zobaczyć, która transakcja utknęła i dlaczego, i od razu ją popraw." },
+      books: { title: "Księgi", text: "Prowadź osobne pieniądze, np. na dom, wyjazd lub wspólny budżet. Udostępnij księgę linkiem z zaproszeniem lub kodem QR: Ustawienia → Księgi." },
+      createWhileAdding: { title: "Twórz podczas dodawania", text: "W formularzu transakcji „+ Nowa” otwiera menedżera kategorii lub funduszy gotowego do utworzenia nowej." },
+      loadingScreen: { title: "Przyjemniejszy start", text: "Podczas ładowania danych aplikacja pokazuje, co robi, a gdy wszystko jest gotowe, odsuwa się w górę." },
     },
   },
   report: {

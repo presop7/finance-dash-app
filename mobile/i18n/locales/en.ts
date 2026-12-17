@@ -306,6 +306,7 @@ const en = {
     fixes: "Fixes and improvements",
     gotIt: "Got it",
     feedback: "Found something wrong? Tell us in Settings → Send Feedback.",
+    earlier: "Earlier updates",
     items: {
       freeToSpend: { title: "Free to spend", text: "The Dashboard balance shows how much is really yours to spend, after the money set aside for goals." },
       search: { title: "Search transactions", text: "Tap the magnifier next to \"All transactions\" in Analytics. Type any words, in any order." },
@@ -320,6 +321,9 @@ const en = {
       required: { title: "No more incomplete transactions", text: "Category and fund are always picked. Anything missing is marked Required, and you're asked before saving with \"Unassigned\"." },
       lastUsed: { title: "Last used first", text: "The categories and funds you used last come first. Turn it off in Settings → Category settings. The category manager can sort by last used, A–Z, most used or your own order." },
       stuckSync: { title: "Fix what can't sync", text: "Tap the \"couldn't sync\" bar to see which transaction is stuck and why, and fix it right there." },
+      books: { title: "Books", text: "Keep separate sets of money, like home, a trip or a shared budget. Share one with an invite link or QR code: Settings → Books." },
+      createWhileAdding: { title: "Create while adding", text: "In the transaction form, \"+ New\" opens the category or fund manager ready to create one." },
+      loadingScreen: { title: "A friendlier start", text: "While your data loads, the app shows what it's doing, then slides away when everything is ready." },
     },
   },
   report: {

@@ -307,6 +307,7 @@ const it: Locale = {
     fixes: "Correzioni e miglioramenti",
     gotIt: "Ho capito",
     feedback: "Qualcosa non va? Diccelo in Impostazioni → Invia feedback.",
+    earlier: "Aggiornamenti precedenti",
     items: {
       freeToSpend: { title: "Disponibile da spendere", text: "Il saldo nella Home mostra quanto puoi davvero spendere, dopo i soldi messi da parte per gli obiettivi." },
       search: { title: "Cerca transazioni", text: "Tocca la lente accanto a «Tutte le transazioni» in Analisi. Qualsiasi parola, in qualsiasi ordine." },
@@ -321,6 +322,9 @@ const it: Locale = {
       required: { title: "Niente più transazioni incomplete", text: "Categoria e conto sono sempre scelti. Ciò che manca è segnato come obbligatorio e viene chiesta conferma prima di salvare con «Non assegnato»." },
       lastUsed: { title: "Prima gli ultimi usati", text: "Le categorie e i conti usati per ultimi compaiono per primi. Si disattiva in Impostazioni → Impostazioni categorie. La gestione categorie ordina per ultimo uso, A–Z, più usate o ordine personale." },
       stuckSync: { title: "Correggi ciò che non si sincronizza", text: "Tocca la barra «non sincronizzate» per vedere quale transazione è bloccata e perché, e correggila subito." },
+      books: { title: "Libri", text: "Tieni soldi separati, ad esempio per casa, un viaggio o un budget condiviso. Condividine uno con un link d'invito o un codice QR: Impostazioni → Libri." },
+      createWhileAdding: { title: "Crea mentre aggiungi", text: "Nel modulo della transazione, \"+ Nuovo\" apre la gestione di categorie o fondi pronta per crearne uno." },
+      loadingScreen: { title: "Un avvio più piacevole", text: "Mentre i dati si caricano, l'app mostra cosa sta facendo e scivola via quando tutto è pronto." },
     },
   },
   report: {
