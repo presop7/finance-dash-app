@@ -353,7 +353,9 @@ function RootNavigator() {
     <View style={{ flex: 1 }}>
       {!waiting && <AppContent covered={loaderVisible} />}
       {loaderVisible && (
-        <View style={StyleSheet.absoluteFill}>
+        // Above everything the app draws: tips and the tour are raised
+        // (Android elevation, web zIndex) and would show through otherwise.
+        <View style={[StyleSheet.absoluteFill, styles.loaderLayer]}>
           <LoadingScreen
             note={slowLoad ? t("app.startingUp") : undefined}
             done={!waiting}
@@ -887,6 +889,10 @@ function createStyles(Colors: ColorsType) {
     container: {
       flex: 1,
       backgroundColor: Colors.surface,
+    },
+    loaderLayer: {
+      zIndex: 10000,
+      elevation: 100,
     },
     loadingContainer: {
       flex: 1,
