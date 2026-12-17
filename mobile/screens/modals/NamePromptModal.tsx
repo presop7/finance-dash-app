@@ -22,7 +22,9 @@ import { FONT } from "../../constants/typography";
 // the sign-up form asked for one. Google accounts already carry a name, and
 // new email sign-ups give one, so neither sees this. Saving stores it on the
 // account, which also makes this stop showing (on every device).
-export default function NamePromptModal() {
+// hidden: held back while the loading screen still covers the app (a
+// native Modal would open over it).
+export default function NamePromptModal({ hidden = false }: { hidden?: boolean }) {
   const user = useAuthStore((s) => s.session?.user);
   const setDisplayName = useAuthStore((s) => s.setDisplayName);
   const localName = useFinanceStore((s) => s.displayNameOverride);
@@ -35,7 +37,7 @@ export default function NamePromptModal() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const visible = Boolean(user) && !accountName(user);
+  const visible = !hidden && Boolean(user) && !accountName(user);
   const canSave = name.trim().length > 0 && !saving;
 
   const save = async () => {
