@@ -308,6 +308,7 @@ const pt: Locale = {
     fixes: "Correções e melhorias",
     gotIt: "Entendi",
     feedback: "Encontrou um problema? Conte para nós em Ajustes → Enviar feedback.",
+    earlier: "Atualizações anteriores",
     items: {
       freeToSpend: { title: "Livre para gastar", text: "O saldo no Início mostra quanto pode realmente gastar, depois do dinheiro reservado para metas." },
       search: { title: "Pesquisar transações", text: "Toque na lupa ao lado de \"Todas as transações\" em Análises. Quaisquer palavras, em qualquer ordem." },
@@ -322,6 +323,9 @@ const pt: Locale = {
       required: { title: "Chega de transações incompletas", text: "A categoria e a conta estão sempre escolhidas. O que falta é marcado como obrigatório e é pedida confirmação antes de guardar com \"Sem atribuição\"." },
       lastUsed: { title: "Os últimos usados primeiro", text: "As categorias e contas usadas mais recentemente aparecem primeiro. Desligue em Definições → Definições de categorias. O gestor de categorias ordena por último uso, A–Z, mais usadas ou a sua ordem." },
       stuckSync: { title: "Corrija o que não sincroniza", text: "Toque na barra \"não sincronizadas\" para ver que transação está presa e porquê, e corrija-a logo ali." },
+      books: { title: "Livros", text: "Mantenha dinheiro separado, como casa, uma viagem ou um orçamento compartilhado. Compartilhe um com link de convite ou código QR: Configurações → Livros." },
+      createWhileAdding: { title: "Criar ao adicionar", text: "No formulário de transação, \"+ Nova\" abre o gerenciador de categorias ou fundos pronto para criar um." },
+      loadingScreen: { title: "Um início mais agradável", text: "Enquanto seus dados carregam, o app mostra o que está fazendo e desliza para fora quando tudo está pronto." },
     },
   },
   report: {
