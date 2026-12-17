@@ -32,6 +32,16 @@ const de: Locale = {
   app: {
     pressBackAgain: "Zum Beenden erneut zurück drücken",
     startingUp: "Wird gestartet — das erste Laden kann bis zu einer Minute dauern.",
+    loadingPhrases: {
+      p1: "Dein Profil wird eingerichtet…",
+      p2: "Deine Kategorien und Fonds werden vorbereitet…",
+      p3: "Dein Dashboard wird vorbereitet…",
+      p4: "Deine Münzen werden zu ordentlichen Stapeln sortiert…",
+      p5: "Deine Diagramme lernen gerade zeichnen…",
+      p6: "Deine Sparziele werden poliert…",
+      p7: "Wir zählen bis eine Million, nur zur Sicherheit…",
+      p8: "Gleich geschafft…",
+    },
     loadFailed: "Deine Daten konnten nicht geladen werden",
     offlineBar_one: "Du bist offline — {{count}} Änderung wartet auf Synchronisierung",
     offlineBar_other: "Du bist offline — {{count}} Änderungen warten auf Synchronisierung",

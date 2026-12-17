@@ -33,6 +33,16 @@ const ro: Locale = {
   app: {
     pressBackAgain: "Apasă din nou înapoi pentru a ieși",
     startingUp: "Pornire — prima încărcare poate dura până la un minut.",
+    loadingPhrases: {
+      p1: "Îți pregătim profilul…",
+      p2: "Îți pregătim categoriile și fondurile…",
+      p3: "Îți pregătim panoul…",
+      p4: "Îți sortăm monedele în grămăjoare ordonate…",
+      p5: "Îți învățăm graficele să deseneze…",
+      p6: "Îți lustruim obiectivele de economisire…",
+      p7: "Numărăm până la un milion, pentru orice eventualitate…",
+      p8: "Aproape gata…",
+    },
     loadFailed: "Datele nu au putut fi încărcate",
     offlineBar_one: "Ești offline — {{count}} modificare așteaptă sincronizarea",
     offlineBar_few: "Ești offline — {{count}} modificări așteaptă sincronizarea",

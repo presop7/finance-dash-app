@@ -61,6 +61,7 @@ import { wakeBackend } from "./services/api";
 import { CONTENT_MAX_WIDTH } from "./constants/layout";
 import { isDesktopWeb } from "./utils/webPlatform";
 import FloatingTips, { setTipAddOpener } from "./components/FloatingTips";
+import LoadingScreen from "./components/LoadingScreen";
 import CurrencyPromptModal from "./screens/modals/CurrencyPromptModal";
 import { detectCurrency } from "./utils/detectCurrency";
 
@@ -302,16 +303,7 @@ function RootNavigator() {
   // Brief, local-disk-only wait — determines whether there's a cached snapshot
   // to render instead of a spinner.
   if (waiting) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator color={Colors.primary} />
-        {slowLoad && (
-          <Text style={styles.errorText}>
-            {t("app.startingUp")}
-          </Text>
-        )}
-      </View>
-    );
+    return <LoadingScreen note={slowLoad ? t("app.startingUp") : undefined} />;
   }
 
   if (status === "error") {

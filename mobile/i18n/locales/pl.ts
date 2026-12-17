@@ -34,6 +34,16 @@ const pl: Locale = {
   app: {
     pressBackAgain: "Naciśnij wstecz ponownie, aby wyjść",
     startingUp: "Uruchamianie — pierwsze wczytanie może potrwać do minuty.",
+    loadingPhrases: {
+      p1: "Przygotowujemy Twój profil…",
+      p2: "Przygotowujemy kategorie i fundusze…",
+      p3: "Przygotowujemy Twój pulpit…",
+      p4: "Układamy Twoje monety w zgrabne stosiki…",
+      p5: "Uczymy Twoje wykresy rysować…",
+      p6: "Polerujemy Twoje cele oszczędnościowe…",
+      p7: "Liczymy do miliona, tak na wszelki wypadek…",
+      p8: "Prawie gotowe…",
+    },
     loadFailed: "Nie udało się wczytać danych",
     offlineBar_one: "Jesteś offline — {{count}} zmiana czeka na synchronizację",
     offlineBar_few: "Jesteś offline — {{count}} zmiany czekają na synchronizację",
