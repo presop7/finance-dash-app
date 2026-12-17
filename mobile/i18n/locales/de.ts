@@ -113,8 +113,8 @@ const de: Locale = {
       text: "Deine steht ganz oben. Tippe für Details. Wische vom Rand, um zu bearbeiten oder zu löschen.",
     },
     "insights": {
-      title: "Tipps",
-      text: "Tippe auf die Karte für den nächsten Tipp.",
+      title: "Analysen",
+      text: "Tippe auf die Karte für die nächste Analyse.",
     },
     "funds": {
       title: "Deine Konten",
@@ -495,7 +495,7 @@ const de: Locale = {
     totalBalance: "Gesamtstand",
     freeToSpend: "{{amount}} frei verfügbar",
     savings: "Ersparnis",
-    insights: "Tipps",
+    insights: "Analysen",
     topExpenses: "Größte Ausgaben",
     yourFunds: "Deine Konten",
     recentTransactions: "Letzte Buchungen",

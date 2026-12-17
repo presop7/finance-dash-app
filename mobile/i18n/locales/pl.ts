@@ -129,8 +129,8 @@ const pl: Locale = {
       text: "Twoja jest na górze. Dotknij, by zobaczyć szczegóły. Przesuń od krawędzi, by edytować lub usunąć.",
     },
     "insights": {
-      title: "Wskazówki",
-      text: "Dotknij karty, by zobaczyć następną wskazówkę.",
+      title: "Analizy",
+      text: "Dotknij karty, by zobaczyć następną analizę.",
     },
     "funds": {
       title: "Twoje konta",
@@ -519,7 +519,7 @@ const pl: Locale = {
     totalBalance: "Saldo całkowite",
     freeToSpend: "{{amount}} do wydania",
     savings: "Oszczędności",
-    insights: "Wskazówki",
+    insights: "Analizy",
     topExpenses: "Największe wydatki",
     yourFunds: "Twoje konta",
     recentTransactions: "Ostatnie transakcje",

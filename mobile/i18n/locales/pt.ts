@@ -114,8 +114,8 @@ const pt: Locale = {
       text: "A sua está no topo. Toque em uma para ver detalhes. Deslize da borda para editar ou excluir.",
     },
     "insights": {
-      title: "Dicas",
-      text: "Toque no cartão para a próxima dica.",
+      title: "Análises",
+      text: "Toque no cartão para a próxima análise.",
     },
     "funds": {
       title: "Suas contas",
@@ -496,7 +496,7 @@ const pt: Locale = {
     totalBalance: "Saldo total",
     freeToSpend: "{{amount}} livres para gastar",
     savings: "Economia",
-    insights: "Dicas",
+    insights: "Análises",
     topExpenses: "Maiores despesas",
     yourFunds: "Suas contas",
     recentTransactions: "Últimas transações",

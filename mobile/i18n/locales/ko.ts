@@ -114,8 +114,8 @@ const ko: Locale = {
       text: "방금 추가한 거래가 맨 위에 있어요. 탭하면 자세히 보고, 가장자리에서 밀면 수정하거나 삭제해요.",
     },
     "insights": {
-      title: "팁",
-      text: "카드를 탭하면 다음 팁이 나와요.",
+      title: "분석",
+      text: "카드를 탭하면 다음 분석이 나와요.",
     },
     "funds": {
       title: "내 계좌",
@@ -496,7 +496,7 @@ const ko: Locale = {
     totalBalance: "총 잔액",
     freeToSpend: "자유롭게 쓸 수 있는 금액 {{amount}}",
     savings: "저축",
-    insights: "팁",
+    insights: "분석",
     topExpenses: "큰 지출",
     yourFunds: "내 계좌",
     recentTransactions: "최근 거래",

@@ -114,8 +114,8 @@ const ja: Locale = {
       text: "あなたの取引が一番上です。タップで詳細。端からスワイプで編集・削除。",
     },
     "insights": {
-      title: "ヒント",
-      text: "カードをタップで次のヒント。",
+      title: "分析",
+      text: "カードをタップで次の分析。",
     },
     "funds": {
       title: "口座一覧",
@@ -496,7 +496,7 @@ const ja: Locale = {
     totalBalance: "合計残高",
     freeToSpend: "自由に使える額 {{amount}}",
     savings: "貯蓄",
-    insights: "ヒント",
+    insights: "分析",
     topExpenses: "大きな支出",
     yourFunds: "口座一覧",
     recentTransactions: "最近の取引",
