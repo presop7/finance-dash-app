@@ -307,6 +307,7 @@ const de: Locale = {
     fixes: "Korrekturen und Verbesserungen",
     gotIt: "Verstanden",
     feedback: "Etwas stimmt nicht? Sag es uns unter Einstellungen → Feedback senden.",
+    earlier: "Frühere Updates",
     items: {
       freeToSpend: { title: "Frei verfügbar", text: "Der Kontostand in der Übersicht zeigt, wie viel du nach dem für Ziele zurückgelegten Geld wirklich ausgeben kannst." },
       search: { title: "Buchungen durchsuchen", text: "Tippe in Analysen auf die Lupe neben „Alle Buchungen“. Beliebige Wörter, in beliebiger Reihenfolge." },
@@ -321,6 +322,9 @@ const de: Locale = {
       required: { title: "Keine unvollständigen Buchungen mehr", text: "Kategorie und Konto sind immer gewählt. Fehlendes wird als Pflichtfeld markiert, und vor dem Speichern mit „Ohne Kategorie“ wird nachgefragt." },
       lastUsed: { title: "Zuletzt genutzte zuerst", text: "Zuletzt genutzte Kategorien und Konten stehen vorne. Abschaltbar unter Einstellungen → Kategorie-Einstellungen. Die Kategorieverwaltung sortiert nach letzter Nutzung, A–Z, Häufigkeit oder eigener Reihenfolge." },
       stuckSync: { title: "Nicht Synchronisiertes beheben", text: "Tippe auf die Leiste „nicht synchronisiert“, um zu sehen, welche Buchung hängt und warum – und behebe es direkt." },
+      books: { title: "Bücher", text: "Führe getrennte Geldbereiche, etwa für Zuhause, eine Reise oder ein gemeinsames Budget. Teile eines per Einladungslink oder QR-Code: Einstellungen → Bücher." },
+      createWhileAdding: { title: "Beim Hinzufügen erstellen", text: "Im Transaktionsformular öffnet „+ Neu“ die Kategorie- oder Fondsverwaltung direkt zum Erstellen." },
+      loadingScreen: { title: "Ein freundlicherer Start", text: "Während deine Daten laden, zeigt die App, was sie tut, und gleitet weg, sobald alles bereit ist." },
     },
   },
   report: {

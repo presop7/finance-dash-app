@@ -315,6 +315,7 @@ const ro: Locale = {
     fixes: "Remedieri și îmbunătățiri",
     gotIt: "Am înțeles",
     feedback: "Ai găsit o problemă? Spune-ne în Setări → Trimite feedback.",
+    earlier: "Actualizări anterioare",
     items: {
       freeToSpend: { title: "Disponibil de cheltuit", text: "Soldul din Acasă arată cât poți cheltui cu adevărat, după banii puși deoparte pentru obiective." },
       search: { title: "Caută tranzacții", text: "Atinge lupa de lângă „Toate tranzacțiile” în Analize. Orice cuvinte, în orice ordine." },
@@ -329,6 +330,9 @@ const ro: Locale = {
       required: { title: "Gata cu tranzacțiile incomplete", text: "Categoria și contul sunt mereu alese. Ce lipsește e marcat ca obligatoriu, iar înainte de a salva cu „Nealocat” ești întrebat." },
       lastUsed: { title: "Cele folosite ultima dată primele", text: "Categoriile și conturile folosite ultima dată apar primele. Se dezactivează din Setări → Setări categorii. Managerul de categorii sortează după ultima utilizare, A–Z, cele mai folosite sau ordinea ta." },
       stuckSync: { title: "Repară ce nu se sincronizează", text: "Atinge bara „nu s-au sincronizat” ca să vezi ce tranzacție e blocată și de ce, și repar-o pe loc." },
+      books: { title: "Registre", text: "Ține bani separat, de exemplu pentru casă, o călătorie sau un buget comun. Partajează unul cu un link de invitație sau un cod QR: Setări → Registre." },
+      createWhileAdding: { title: "Creează în timp ce adaugi", text: "În formularul tranzacției, „+ Nou” deschide administrarea categoriilor sau fondurilor, gata de creat una nouă." },
+      loadingScreen: { title: "Un început mai prietenos", text: "Cât timp se încarcă datele, aplicația arată ce face, apoi glisează în sus când totul e gata." },
     },
   },
   report: {
