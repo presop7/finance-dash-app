@@ -15,6 +15,7 @@ import { isDemoId } from "../utils/demoTransactions";
 import { currentLocale } from "../i18n";
 import { usePlan, usePremiumStore } from "../store/usePremiumStore";
 import { billingStore, manage } from "../services/billing";
+import { useLoadingCover } from "./LoadingScreen";
 
 export type Tip = {
   id: string;
@@ -47,6 +48,7 @@ export default function FloatingTips({ onShowNotifications }: { onShowNotificati
   const insets = useSafeAreaInsets();
   const enabled = useFinanceStore((s) => s.tips);
   const touring = useTutorialStore((s) => s.active);
+  const covered = useLoadingCover((s) => s.covered);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 
   const install = useInstallTip();
@@ -73,7 +75,7 @@ export default function FloatingTips({ onShowNotifications }: { onShowNotificati
   ].filter((tip): tip is Tip => tip !== null && !closed.has(tip.id));
 
   const tip = queue[0];
-  if (!tip) return null;
+  if (!tip || covered) return null;
   const close = () => {
     tip.onDismiss?.();
     setClosed((prev) => new Set(prev).add(tip.id));

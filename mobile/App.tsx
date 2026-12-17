@@ -67,7 +67,7 @@ import { wakeBackend } from "./services/api";
 import { CONTENT_MAX_WIDTH } from "./constants/layout";
 import { isDesktopWeb } from "./utils/webPlatform";
 import FloatingTips, { setTipAddOpener } from "./components/FloatingTips";
-import LoadingScreen from "./components/LoadingScreen";
+import LoadingScreen, { useLoadingCover } from "./components/LoadingScreen";
 import CurrencyPromptModal from "./screens/modals/CurrencyPromptModal";
 import { detectCurrency } from "./utils/detectCurrency";
 
@@ -290,6 +290,9 @@ function RootNavigator() {
   useEffect(() => {
     if (waiting) setLoaderVisible(true);
   }, [waiting]);
+  useEffect(() => {
+    useLoadingCover.setState({ covered: Boolean(session) && loaderVisible });
+  }, [session, loaderVisible]);
 
   useEffect(() => {
     if (userId) {
@@ -353,8 +356,8 @@ function RootNavigator() {
     <View style={{ flex: 1 }}>
       {!waiting && <AppContent covered={loaderVisible} />}
       {loaderVisible && (
-        // Above everything the app draws: tips and the tour are raised
-        // (Android elevation, web zIndex) and would show through otherwise.
+        // Above everything the app draws: the tour and the + button are
+        // raised (Android elevation, web zIndex) and would show through.
         <View style={[StyleSheet.absoluteFill, styles.loaderLayer]}>
           <LoadingScreen
             note={slowLoad ? t("app.startingUp") : undefined}
