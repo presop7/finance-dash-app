@@ -121,8 +121,8 @@ const ro: Locale = {
       text: "A ta e sus. Atinge una pentru detalii. Glisează de la margine ca să editezi sau să ștergi.",
     },
     "insights": {
-      title: "Sfaturi",
-      text: "Atinge cardul pentru sfatul următor.",
+      title: "Analizele tale",
+      text: "Atinge cardul pentru analiza următoare.",
     },
     "funds": {
       title: "Conturile tale",
@@ -507,7 +507,7 @@ const ro: Locale = {
     totalBalance: "Sold total",
     freeToSpend: "{{amount}} disponibili de cheltuit",
     savings: "Economii",
-    insights: "Sfaturi",
+    insights: "Analizele tale",
     topExpenses: "Cele mai mari cheltuieli",
     yourFunds: "Conturile tale",
     recentTransactions: "Ultimele tranzacții",

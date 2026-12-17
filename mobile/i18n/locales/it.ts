@@ -113,8 +113,8 @@ const it: Locale = {
       text: "Il tuo è in cima. Toccane uno per i dettagli. Scorri dal bordo per modificare o eliminare.",
     },
     "insights": {
-      title: "Consigli",
-      text: "Tocca la scheda per il prossimo consiglio.",
+      title: "Approfondimenti",
+      text: "Tocca la scheda per il prossimo approfondimento.",
     },
     "funds": {
       title: "I tuoi conti",
@@ -495,7 +495,7 @@ const it: Locale = {
     totalBalance: "Saldo totale",
     freeToSpend: "{{amount}} disponibili da spendere",
     savings: "Risparmio",
-    insights: "Consigli",
+    insights: "Approfondimenti",
     topExpenses: "Uscite maggiori",
     yourFunds: "I tuoi conti",
     recentTransactions: "Ultimi movimenti",
