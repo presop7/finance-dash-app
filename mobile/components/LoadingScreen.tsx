@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useTranslation } from "react-i18next";
+import { create } from "zustand";
 import { ColorsType, lightColors } from "../constants/colors";
 import { useThemeColors, getThemedStyles } from "../hooks/useThemeColors";
 import { FONT } from "../constants/typography";
@@ -14,6 +15,11 @@ import { FONT } from "../constants/typography";
 // onFinished so the parent removes it. Shown only a blink (a cached launch)?
 // No show: it's removed at once. A brand-new account (`welcome`) always gets
 // the whole show, held at least WELCOME_MS so a second phrase comes up.
+// True while the loading screen covers a signed-in app. For what's drawn
+// outside it (the floating tips sit above the whole navigator, so no layer
+// number keeps them under it): they wait until it's gone.
+export const useLoadingCover = create(() => ({ covered: true }));
+
 const PHRASE_MS = 2800;
 const BAR_MS = 60000;
 const BAR_W = 200;
