@@ -31,6 +31,16 @@ const en = {
   app: {
     pressBackAgain: "Press back again to exit",
     startingUp: "Starting up — the first load can take up to a minute.",
+    loadingPhrases: {
+      p1: "Setting up your profile…",
+      p2: "Preparing your categories and funds…",
+      p3: "Getting your dashboard ready…",
+      p4: "Sorting your coins into neat little piles…",
+      p5: "Teaching your charts to draw…",
+      p6: "Polishing your savings goals…",
+      p7: "Counting to a million, just in case…",
+      p8: "Almost there…",
+    },
     loadFailed: "Couldn't load your data",
     offlineBar_one: "You're offline — {{count}} change waiting to sync",
     offlineBar_other: "You're offline — {{count}} changes waiting to sync",

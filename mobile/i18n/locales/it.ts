@@ -32,6 +32,16 @@ const it: Locale = {
   app: {
     pressBackAgain: "Premi di nuovo indietro per uscire",
     startingUp: "Avvio in corso — il primo caricamento può richiedere fino a un minuto.",
+    loadingPhrases: {
+      p1: "Stiamo configurando il tuo profilo…",
+      p2: "Prepariamo categorie e fondi…",
+      p3: "Prepariamo la tua dashboard…",
+      p4: "Mettiamo le tue monete in pile ordinate…",
+      p5: "Insegniamo ai tuoi grafici a disegnare…",
+      p6: "Lucidiamo i tuoi obiettivi di risparmio…",
+      p7: "Contiamo fino a un milione, non si sa mai…",
+      p8: "Quasi pronto…",
+    },
     loadFailed: "Impossibile caricare i tuoi dati",
     offlineBar_one: "Sei offline — {{count}} modifica in attesa di sincronizzazione",
     offlineBar_other: "Sei offline — {{count}} modifiche in attesa di sincronizzazione",

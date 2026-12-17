@@ -32,6 +32,16 @@ const fr: Locale = {
   app: {
     pressBackAgain: "Appuyez à nouveau sur retour pour quitter",
     startingUp: "Démarrage — le premier chargement peut prendre jusqu'à une minute.",
+    loadingPhrases: {
+      p1: "Configuration de votre profil…",
+      p2: "Préparation de vos catégories et fonds…",
+      p3: "Préparation de votre tableau de bord…",
+      p4: "Tri de vos pièces en jolies petites piles…",
+      p5: "Vos graphiques apprennent à dessiner…",
+      p6: "Nous peaufinons vos objectifs d'épargne…",
+      p7: "On compte jusqu'à un million, au cas où…",
+      p8: "Presque prêt…",
+    },
     loadFailed: "Impossible de charger vos données",
     offlineBar_one: "Hors ligne — {{count}} modification en attente de synchronisation",
     offlineBar_other: "Hors ligne — {{count}} modifications en attente de synchronisation",
