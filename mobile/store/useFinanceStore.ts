@@ -654,6 +654,36 @@ type FinanceGet = () => FinanceStore;
 const syncedIds = new Map<string, string>();
 const resolveId = (id: string) => syncedIds.get(id) ?? id;
 
+// A send that got no answer from our server (network drop, the browser
+// cutting the request, Render's proxy answering 502/503/504) usually works a
+// few seconds later, so it stays pending and is retried after these delays;
+// only when they're used up does it count as failed. A real answer from the
+// server (400, 403, 422...) fails at once. Creates can't duplicate on retry:
+// they carry client_generated_id and a repeat gets a 409, handled as success.
+// ponytail: in-memory only — after a reload the op is simply sent again at once.
+const RETRY_DELAYS = [5_000, 20_000, 60_000];
+const retryTries = new Map<string, number>();
+const retryAt = new Map<string, number>();
+const waitingRetry = (key: string) => (retryAt.get(key) ?? 0) > Date.now();
+const forgetRetry = (key: string) => {
+  retryTries.delete(key);
+  retryAt.delete(key);
+};
+// True if the op was scheduled for another try (the caller keeps it pending);
+// false once it should be marked failed.
+function scheduleRetry(key: string, err: unknown, set: FinanceSet, get: FinanceGet): boolean {
+  const temporary = !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
+  const tries = retryTries.get(key) ?? 0;
+  if (!temporary || tries >= RETRY_DELAYS.length) {
+    forgetRetry(key);
+    return false;
+  }
+  retryTries.set(key, tries + 1);
+  retryAt.set(key, Date.now() + RETRY_DELAYS[tries]);
+  setTimeout(() => void flushQueue(set, get), RETRY_DELAYS[tries]);
+  return true;
+}
+
 async function sendCreate(op: Extract<PendingOp, { kind: "create" }>, currency: string) {
   const book = op.bookId ?? null;
   try {
@@ -679,8 +709,10 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
   const key = opKey(op);
   const userId = activeUserId();
   const current = () => get().pendingOps.find((o) => opKey(o) === key);
-  const dropOp = () =>
+  const dropOp = () => {
+    forgetRetry(key);
     set((state) => ({ pendingOps: state.pendingOps.filter((o) => opKey(o) !== key) }));
+  };
 
   set((state) => ({
     pendingOps: state.pendingOps.map((o) =>
@@ -760,10 +792,11 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
       return;
     }
     // Leave it queued so it can be retried rather than blocking the rest.
+    const retrying = scheduleRetry(key, err, set, get);
     const error = err instanceof Error ? err.message : String(err);
     set((state) => ({
       pendingOps: state.pendingOps.map((o) =>
-        opKey(o) === key ? { ...o, status: "failed" as const, error } : o,
+        opKey(o) === key ? (retrying ? { ...o, status: "pending" as const } : { ...o, status: "failed" as const, error }) : o,
       ),
     }));
   }
@@ -775,7 +808,10 @@ async function runEntityOp(op: EntityOp, set: FinanceSet, get: FinanceGet): Prom
   const userId = activeUserId();
   const mark = (status: OpStatus) =>
     set((state) => ({ entityOps: state.entityOps.map((o) => (o.opId === op.opId ? { ...o, status } : o)) }));
-  const drop = () => set((state) => ({ entityOps: state.entityOps.filter((o) => o.opId !== op.opId) }));
+  const drop = () => {
+    forgetRetry(op.opId);
+    set((state) => ({ entityOps: state.entityOps.filter((o) => o.opId !== op.opId) }));
+  };
   mark("syncing");
   const body = op.body ?? {};
   const send = (): Promise<unknown> => {
@@ -807,7 +843,7 @@ async function runEntityOp(op: EntityOp, set: FinanceSet, get: FinanceGet): Prom
       drop();
       return;
     }
-    mark("failed");
+    mark(scheduleRetry(op.opId, err, set, get) ? "pending" : "failed");
   }
 }
 
@@ -866,16 +902,22 @@ function flushQueue(set: FinanceSet, get: FinanceGet, retryFailed = false): Prom
       // Categories, funds and goals first: a queued transaction may use one
       // that was just created.
       const entity = get().entityOps.find(
-        (o) => o.status === "pending" || (retryFailed && o.status === "failed" && !retried.has(o.opId)),
+        (o) =>
+          (o.status === "pending" && !waitingRetry(o.opId)) ||
+          (retryFailed && o.status === "failed" && !retried.has(o.opId)),
       );
       if (entity) {
         retried.add(entity.opId);
         await runEntityOp(entity, set, get);
         continue;
       }
+      // One is waiting for a retry: hold transactions back until it's sent
+      // (they may use it); the retry's own run sends them.
+      if (get().entityOps.some((o) => o.status === "pending")) break;
       const op = get().pendingOps.find(
         (o) =>
-          o.status === "pending" || (retryFailed && o.status === "failed" && !retried.has(opKey(o))),
+          (o.status === "pending" && !waitingRetry(opKey(o))) ||
+          (retryFailed && o.status === "failed" && !retried.has(opKey(o))),
       );
       if (!op) break;
       retried.add(opKey(op));
