@@ -1,5 +1,6 @@
 from models.book import Book, BookInvite, BookMember
 from models.category import Category, CategoryType
+from models.client_error import ClientError
 from models.fund_category import FundCategory
 from models.goal import Goal, GoalAllocation
 from models.push_subscription import PushSubscription
@@ -17,6 +18,7 @@ __all__ = [
     "GoalAllocation",
     "Category",
     "CategoryType",
+    "ClientError",
     "Transaction",
     "DeletedTransaction",
     "TransactionType",

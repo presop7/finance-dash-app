@@ -19,6 +19,7 @@ import {
 } from "../services/financeApi";
 import { ApiError, inBook, setActiveBookGetter } from "../services/api";
 import { isDemoId } from "../utils/demoTransactions";
+import { reportError, sendErrorReports } from "../utils/errorLog";
 import i18n from "../i18n";
 import { defaultCategoryKey, defaultFundKey } from "../constants/defaultNames";
 import { mergeOrder, sortByOrder } from "../utils/reorder";
@@ -793,6 +794,7 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
     }
     // Leave it queued so it can be retried rather than blocking the rest.
     const retrying = scheduleRetry(key, err, set, get);
+    if (!retrying) void reportError(`sync ${op.kind} transaction`, err);
     const error = err instanceof Error ? err.message : String(err);
     set((state) => ({
       pendingOps: state.pendingOps.map((o) =>
@@ -843,7 +845,9 @@ async function runEntityOp(op: EntityOp, set: FinanceSet, get: FinanceGet): Prom
       drop();
       return;
     }
-    mark(scheduleRetry(op.opId, err, set, get) ? "pending" : "failed");
+    const retrying = scheduleRetry(op.opId, err, set, get);
+    if (!retrying) void reportError(`sync ${op.action} ${op.entity}`, err);
+    mark(retrying ? "pending" : "failed");
   }
 }
 
@@ -1144,6 +1148,7 @@ export const useFinanceStore = create<FinanceStore>()(
             transactions: merged.sort((a, b) => b.date.getTime() - a.date.getTime()),
           });
           if (apiGoals) migrateSavingsTrackers(get);
+          void sendErrorReports(); // the connection works: send what's been saved
         } catch (err) {
           if (userSwitched()) return;
           // The open book was deleted, or this account removed from it.
@@ -1153,6 +1158,7 @@ export const useFinanceStore = create<FinanceStore>()(
             return;
           }
           const message = err instanceof Error ? err.message : "Failed to load your data";
+          void reportError("load data", err);
           // A failed refresh keeps the cached data on screen — the hard error
           // screen is only for having nothing to show at all.
           set(
