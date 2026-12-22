@@ -8,6 +8,7 @@ from routes.goals import router as goals_router
 from routes.billing import router as billing_router
 from routes.books import router as books_router
 from routes.categories import router as categories_router
+from routes.client_errors import router as client_errors_router
 from routes.feedback import router as feedback_router
 from routes.fund_categories import router as fund_categories_router
 from routes.push import router as push_router
@@ -34,6 +35,7 @@ app.include_router(push_router)
 app.include_router(goals_router)
 app.include_router(billing_router)
 app.include_router(books_router)
+app.include_router(client_errors_router)
 
 
 @app.get("/health")
