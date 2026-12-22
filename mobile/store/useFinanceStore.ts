@@ -794,7 +794,7 @@ async function runPendingOp(op: PendingOp, set: FinanceSet, get: FinanceGet): Pr
     }
     // Leave it queued so it can be retried rather than blocking the rest.
     const retrying = scheduleRetry(key, err, set, get);
-    if (!retrying) void reportError(`sync ${op.kind} transaction`, err);
+    if (!retrying) void reportError(`sync ${op.kind} transaction`, err, get().isConnected);
     const error = err instanceof Error ? err.message : String(err);
     set((state) => ({
       pendingOps: state.pendingOps.map((o) =>
@@ -846,7 +846,7 @@ async function runEntityOp(op: EntityOp, set: FinanceSet, get: FinanceGet): Prom
       return;
     }
     const retrying = scheduleRetry(op.opId, err, set, get);
-    if (!retrying) void reportError(`sync ${op.action} ${op.entity}`, err);
+    if (!retrying) void reportError(`sync ${op.action} ${op.entity}`, err, get().isConnected);
     mark(retrying ? "pending" : "failed");
   }
 }
@@ -1158,7 +1158,7 @@ export const useFinanceStore = create<FinanceStore>()(
             return;
           }
           const message = err instanceof Error ? err.message : "Failed to load your data";
-          void reportError("load data", err);
+          void reportError("load data", err, get().isConnected);
           // A failed refresh keeps the cached data on screen — the hard error
           // screen is only for having nothing to show at all.
           set(
