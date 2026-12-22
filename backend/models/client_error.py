@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,8 +13,9 @@ class ClientError(Base):
     failed), for us to read in Supabase's Table Editor.
 
     Identical errors from one user are one row: `count` goes up and
-    `last_seen_at` moves on. Set `resolved_at` once it's fixed; if the same
-    error comes again afterwards, the row opens again (resolved_at cleared).
+    `last_seen_at` moves on (times are when it happened on the device). Set
+    `resolved_at` once it's fixed; if the same error happens again after
+    that, the row opens again (resolved_at cleared).
     """
 
     __tablename__ = "client_errors"
@@ -24,10 +25,16 @@ class ClientError(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    # sha256 of context, message, platform and app version: what makes two errors identical.
+    # sha256 of context, message, status, online, platform and app version:
+    # what makes two errors identical.
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     context: Mapped[str] = mapped_column(String(100), nullable=False)
     message: Mapped[str] = mapped_column(String(500), nullable=False)
+    # The server's answer: an HTTP status ("422", "503"), or "no answer" when
+    # none came (network drop, request cut off). Empty on rows from before.
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="")
+    # Whether the device thought it was online. None on rows from before.
+    online: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     platform: Mapped[str] = mapped_column(String(20), nullable=False)
     app_version: Mapped[str] = mapped_column(String(20), nullable=False)
     count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
