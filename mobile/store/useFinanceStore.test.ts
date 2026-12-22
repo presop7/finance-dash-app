@@ -205,17 +205,24 @@ test("an edit sent with the old placeholder id after sync reaches the real row",
   expect(store().pendingOps).toEqual([]);
 });
 
-test("a create whose response was lost is recovered on retry without duplicating", async () => {
-  mockLoseNextCreate = true;
-  await store().addTransaction(fields("Rent"));
-  await releaseAll();
-  expect(store().pendingOps).toMatchObject([{ status: "failed" }]);
+test("a create whose response was lost retries by itself, without duplicating", async () => {
+  jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick"] });
+  try {
+    mockLoseNextCreate = true;
+    await store().addTransaction(fields("Rent"));
+    await releaseAll();
+    // No answer from the server is temporary: still pending, not failed.
+    expect(store().pendingOps).toMatchObject([{ status: "pending" }]);
 
-  await store().hydrate(); // retries failed ops → 409 → looks up the real row
-  expect(mockServer.size).toBe(1);
-  expect(store().pendingOps).toEqual([]);
-  expect(store().transactions).toHaveLength(1);
-  expect(store().transactions[0].id).toMatch(/^server-/);
+    jest.advanceTimersByTime(5_000); // the retry → 409 → looks up the real row
+    await releaseAll();
+    expect(mockServer.size).toBe(1);
+    expect(store().pendingOps).toEqual([]);
+    expect(store().transactions).toHaveLength(1);
+    expect(store().transactions[0].id).toMatch(/^server-/);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a refresh landing mid-edit doesn't wipe the local change", async () => {
