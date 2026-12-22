@@ -9,9 +9,19 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { api } from "../services/api";
+import { api, ApiError } from "../services/api";
 
-type ErrorReport = { context: string; message: string; platform: string; app_version: string; count: number };
+type ErrorReport = {
+  context: string;
+  message: string;
+  status: string; // the server's answer ("422", "503"), or "no answer"
+  online: boolean; // whether the device thought it was online
+  platform: string;
+  app_version: string;
+  count: number;
+  first_at: string; // when it first and last happened, on this device
+  last_at: string;
+};
 
 const KEY = "fi-track:error-reports";
 // ponytail: oldest distinct errors are dropped past this; identical ones never add entries.
@@ -27,22 +37,25 @@ const serial = <T>(work: () => Promise<T>): Promise<T> => {
 
 const load = async (): Promise<ErrorReport[]> => JSON.parse((await AsyncStorage.getItem(KEY)) ?? "[]");
 
-export function reportError(context: string, err: unknown): Promise<void> {
-  const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+export function reportError(context: string, err: unknown, online: boolean): Promise<void> {
   const report = {
     context,
-    message,
+    message: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+    status: err instanceof ApiError ? String(err.status) : "no answer",
+    online,
     platform: Platform.OS,
     app_version: Constants.expoConfig?.version ?? "unknown",
   };
+  const now = new Date().toISOString();
   return serial(async () => {
     const reports = await load();
-    const same = reports.find(
-      (r) => r.context === report.context && r.message === report.message &&
-        r.platform === report.platform && r.app_version === report.app_version,
+    const same = reports.find((r) =>
+      (Object.keys(report) as (keyof typeof report)[]).every((k) => r[k] === report[k]),
     );
-    if (same) same.count += 1;
-    else reports.push({ ...report, count: 1 });
+    if (same) {
+      same.count += 1;
+      same.last_at = now;
+    } else reports.push({ ...report, count: 1, first_at: now, last_at: now });
     await AsyncStorage.setItem(KEY, JSON.stringify(reports.slice(-MAX_ENTRIES)));
   }).catch(() => {});
 }
