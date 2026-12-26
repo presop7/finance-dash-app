@@ -43,6 +43,9 @@ class User(Base):
     book_slots: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     premium_source: Mapped[str | None] = mapped_column(String, nullable=True)
     billing_issue: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Test purchases count for this account (set with scripts/sandbox_tester.py);
+    # the web app then opens Paddle's sandbox checkout for it.
+    sandbox_tester: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     fund_categories: Mapped[list["FundCategory"]] = relationship(back_populates="user")
     categories: Mapped[list["Category"]] = relationship(back_populates="user")

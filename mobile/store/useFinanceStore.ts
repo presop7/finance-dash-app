@@ -132,6 +132,7 @@ export type Plan = {
   accountId: string | null; // our user id (purchases are tied to it)
   source: "google" | "apple" | "paddle" | null; // where the paid plan was bought
   billingIssue: "google" | "apple" | "paddle" | null; // a renewal payment is failing there
+  sandboxTester: boolean; // test purchases count for this account (web: Paddle's sandbox checkout)
 };
 const NO_PLAN: Plan = {
   trialEndsAt: null,
@@ -141,6 +142,7 @@ const NO_PLAN: Plan = {
   accountId: null,
   source: null,
   billingIssue: null,
+  sandboxTester: false,
 };
 const ms = (iso?: string | null) => (iso ? new Date(iso).getTime() : null);
 export const mapPlan = (u: ApiUser): Plan => ({
@@ -151,6 +153,7 @@ export const mapPlan = (u: ApiUser): Plan => ({
   accountId: u.id,
   source: u.premium_source ?? null,
   billingIssue: u.billing_issue ?? null,
+  sandboxTester: Boolean(u.sandbox_tester),
 });
 // The Play test version (dev link): only accounts given access get in.
 export const DEV_GATE = process.env.EXPO_PUBLIC_DEV_GATE === "true";

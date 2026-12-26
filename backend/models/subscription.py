@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +27,9 @@ class Subscription(Base):
     # active | grace | canceled (still paid up, won't renew) | on_hold | paused
     # | pending | expired | replaced
     status: Mapped[str] = mapped_column(String, nullable=False)
+    # A test purchase (Paddle sandbox, Play license tester, App Store sandbox):
+    # counts only for users.sandbox_tester (billing.recompute).
+    sandbox: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the source produced this state: older reports never overwrite newer.
     event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

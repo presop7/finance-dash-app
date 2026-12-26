@@ -230,7 +230,7 @@ assert code(r) == "book_limit" and r.json()["detail"]["premium"] is False
 import billing
 from models.subscription import Subscription
 
-owned = {"status": "owned", "expires_at": None, "product_id": billing.BOOK_SLOT}
+owned = {"status": "owned", "expires_at": None, "product_id": billing.BOOK_SLOT, "sandbox": False}
 with SessionLocal() as s:
     billing.save(s, ben.id, "google", "slot-token-1", owned, None)
     s.commit()
@@ -317,13 +317,14 @@ print("open invite links passed")
 from config import settings
 settings.PADDLE_API_KEY, settings.PADDLE_PRICE_YEARLY = "pdl_sdbx_x", "pri_year"
 dan = make_user("dan")
+dan.sandbox_tester = True  # the key above is a sandbox one
 end_month = now + timedelta(days=20)
-billing.save(db, dan.id, "paddle", "sub_dan", {"status": "canceled", "expires_at": end_month, "product_id": "pri_month"},
+billing.save(db, dan.id, "paddle", "sub_dan", {"status": "canceled", "expires_at": end_month, "product_id": "pri_month", "sandbox": True},
              {"customer_id": "ctm_1"})
 db.commit()
 sent = []
 year_end = (now + timedelta(days=365)).isoformat()
-def fake_paddle(method, path, payload):
+def fake_paddle(account, method, path, payload):
     sent.append((method, path, payload))
     if path.endswith("/preview"):
         return {"immediate_transaction": {"details": {"totals": {"grand_total": "3400", "currency_code": "EUR"}}},
@@ -341,6 +342,25 @@ assert code(call("GET", "/billing/paddle/switch", dan)) == "already_yearly"
 assert code(call("GET", "/billing/paddle/switch", cat)) == "no_subscription"
 billing.paddle_api = real_paddle_api
 print("paddle switch to yearly passed")
+
+# ---- Test purchases count only for sandbox testers ----
+eli = make_user("eli")
+month = {"status": "active", "expires_at": now + timedelta(days=30), "product_id": "pri_month"}
+billing.save(db, eli.id, "paddle", "sub_eli", {**month, "sandbox": True}, None)
+billing.save(db, eli.id, "paddle", "txn_eli", {**owned, "sandbox": True}, None)
+db.commit()
+db.refresh(eli)
+assert eli.premium_until is None and eli.book_slots == 0, "a sandbox purchase is no Premium for others"
+eli.sandbox_tester = True
+billing.recompute(db, eli)
+assert eli.premium_until is not None and eli.premium_source == "paddle" and eli.book_slots == 1
+eli.sandbox_tester = False
+billing.recompute(db, eli)
+assert eli.premium_until is None and eli.premium_source is None and eli.book_slots == 0, "switched off: gone again"
+billing.save(db, eli.id, "paddle", "sub_eli_live", {**month, "sandbox": False}, None)
+assert eli.premium_until is not None, "a real purchase counts for everyone"
+db.commit()
+print("sandbox purchases passed")
 
 db.close()
 print("books: all checks passed")

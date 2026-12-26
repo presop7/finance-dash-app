@@ -103,6 +103,7 @@ export type ApiUser = {
   offer_state?: Record<string, unknown> | null;
   premium_source?: "google" | "apple" | "paddle" | null;
   billing_issue?: "google" | "apple" | "paddle" | null;
+  sandbox_tester?: boolean;
 };
 export type ApiTransactionChanges = { transactions: ApiTransaction[]; deleted_ids: string[]; server_time: string };
 export type ApiUserSettingsUpdate = Partial<

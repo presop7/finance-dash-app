@@ -16,6 +16,12 @@ Paddle runs its own dunning. We only mirror the state.
 Book slots (one more book, plan.book_limit) are one-time purchases, kept in
 the same table: one row per purchase, status "owned" or "refunded";
 users.book_slots counts the owned ones. App Store: not sold there yet.
+
+Test purchases (Paddle sandbox, Play license testers, App Store sandbox) are
+saved with sandbox=true and count only for accounts with users.sandbox_tester.
+All backends share one database, so this is what keeps a sandbox purchase on
+dev from giving real Premium on production. A Paddle purchase counts as real
+only when it reached a backend through a live (pdl_live_) account.
 """
 import base64
 import hashlib
@@ -27,6 +33,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 import jwt
 from cryptography import x509
@@ -150,6 +157,7 @@ def from_google_product(data: dict, product_id: str) -> dict:
         "product_id": product_id,
         "account": data.get("obfuscatedExternalAccountId"),
         "consumed": data.get("consumptionState") == 1,
+        "sandbox": data.get("purchaseType") == 0,  # 0 = a license tester's test purchase
     }
 
 
@@ -175,6 +183,7 @@ def from_google(data: dict) -> dict:
         "account": (data.get("externalAccountIdentifiers") or {}).get("obfuscatedExternalAccountId"),
         "linked_token": data.get("linkedPurchaseToken"),
         "acknowledged": data.get("acknowledgementState") == "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+        "sandbox": "testPurchase" in data,  # present only on license testers' purchases
     }
 
 
@@ -235,6 +244,7 @@ def from_apple(tx: dict, renewal: dict | None = None, notification: str | None =
         "account": tx.get("appAccountToken"),
         "external_id": str(tx.get("originalTransactionId") or tx.get("transactionId")),
         "bundle_id": tx.get("bundleId"),
+        "sandbox": tx.get("environment") != "Production",
     }
 
 
@@ -288,36 +298,61 @@ def paddle_api_base(key: str) -> str:
     raise RuntimeError("PADDLE_API_KEY must start with pdl_sdbx_ (sandbox) or pdl_live_ (live)")
 
 
-def paddle_api(method: str, path: str, payload: dict) -> dict:
+class PaddleAccount(NamedTuple):
+    sandbox: bool
+    api_key: str
+    webhook_secret: str
+    price_yearly: str
+    price_book_slot: str
+
+
+def paddle_accounts() -> list[PaddleAccount]:
+    """The Paddle accounts this backend serves: PADDLE_* (live on production,
+    sandbox on dev) and, optionally, PADDLE_SANDBOX_* for testers on
+    production. Anything without a live key counts as sandbox."""
+    s = settings
+    accounts = [
+        (s.PADDLE_API_KEY, s.PADDLE_WEBHOOK_SECRET, s.PADDLE_PRICE_YEARLY, s.PADDLE_PRICE_BOOK_SLOT),
+        (s.PADDLE_SANDBOX_API_KEY, s.PADDLE_SANDBOX_WEBHOOK_SECRET, s.PADDLE_SANDBOX_PRICE_YEARLY, s.PADDLE_SANDBOX_PRICE_BOOK_SLOT),
+    ]
+    return [PaddleAccount(not key.startswith("pdl_live_"), key, *rest) for key, *rest in accounts if key or rest[0]]
+
+
+def paddle_account(sandbox: bool) -> PaddleAccount | None:
+    """The account a purchase was made in (to manage or switch it)."""
+    return next((a for a in paddle_accounts() if a.sandbox == sandbox), None)
+
+
+def paddle_api(account: PaddleAccount, method: str, path: str, payload: dict) -> dict:
     return _http(
         method,
-        paddle_api_base(settings.PADDLE_API_KEY) + path,
+        paddle_api_base(account.api_key) + path,
         json.dumps(payload).encode(),
-        {"Authorization": f"Bearer {settings.PADDLE_API_KEY}", "Content-Type": "application/json"},
+        {"Authorization": f"Bearer {account.api_key}", "Content-Type": "application/json"},
     )["data"]
 
 
-def paddle_portal_url(customer_id: str, subscription_id: str) -> str:
+def paddle_portal_url(account: PaddleAccount, customer_id: str, subscription_id: str) -> str:
     data = paddle_api(
-        "POST", f"/customers/{urllib.parse.quote(customer_id, safe='')}/portal-sessions",
+        account, "POST", f"/customers/{urllib.parse.quote(customer_id, safe='')}/portal-sessions",
         {"subscription_ids": [subscription_id]},
     )
     return data["urls"]["general"]["overview"]
 
 
-def paddle_switch(subscription_id: str, price_id: str, undo_cancel: bool, preview: bool) -> dict:
+def paddle_switch(account: PaddleAccount, subscription_id: str, undo_cancel: bool, preview: bool) -> dict:
     """Monthly -> yearly, now: Paddle credits the unused part of the month
     and the year starts today (changing the cycle always restarts it).
     A scheduled cancellation is dropped: switching means staying."""
     payload = {
-        "items": [{"price_id": price_id, "quantity": 1}],
+        "items": [{"price_id": account.price_yearly, "quantity": 1}],
         "proration_billing_mode": "prorated_immediately",
         "on_payment_failure": "prevent_change",
     }
     if undo_cancel:
         payload["scheduled_change"] = None
     path = f"/subscriptions/{urllib.parse.quote(subscription_id, safe='')}"
-    return paddle_api("PATCH", path + ("/preview" if preview else ""), payload)
+    return paddle_api(account, "PATCH", path + ("/preview" if preview else ""), payload)
 
 
 # ---- Saving ----
@@ -345,6 +380,7 @@ def save(db: Session, user_id, source: str, external_id: str, state: dict, raw: 
     sub.status = state["status"]
     sub.expires_at = state["expires_at"]
     sub.product_id = state.get("product_id") or sub.product_id
+    sub.sandbox = state["sandbox"]
     sub.event_at = event_at or datetime.now(timezone.utc)
     sub.raw = raw
     db.flush()
@@ -357,11 +393,18 @@ def recompute(db: Session, user: User | None) -> None:
     and whether a payment is failing right now."""
     if user is None:
         return
-    rows = db.query(Subscription).filter_by(user_id=user.id).all()
+    rows = [
+        s for s in db.query(Subscription).filter_by(user_id=user.id).all()
+        if user.sandbox_tester or not s.sandbox
+    ]
     user.book_slots = sum(1 for s in rows if s.product_id == BOOK_SLOT and s.status == "owned")
     subs = [s for s in rows if s.product_id != BOOK_SLOT]
     if not subs:
-        return  # no subscription bought: leave premium_until (e.g. set by hand) alone
+        # No subscription bought: leave premium_until (e.g. set by hand)
+        # alone, unless it came from test purchases that no longer count.
+        if user.premium_source:
+            user.premium_until = user.premium_source = user.billing_issue = None
+        return
     now = datetime.now(timezone.utc)
     live = [s for s in subs if s.status in LIVE and s.expires_at and s.expires_at > now]
     best = max(live, key=lambda s: s.expires_at) if live else None

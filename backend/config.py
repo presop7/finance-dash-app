@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     PADDLE_PRICE_YEARLY: str = ""
     # Paddle price id (pri_...) of the one-time book slot.
     PADDLE_PRICE_BOOK_SLOT: str = ""
+    # A second, sandbox Paddle account, only on a backend whose PADDLE_* above
+    # are live (production): accounts with users.sandbox_tester can then test
+    # there without paying. Its sandbox notification destination points here.
+    PADDLE_SANDBOX_WEBHOOK_SECRET: str = ""
+    PADDLE_SANDBOX_API_KEY: str = ""
+    PADDLE_SANDBOX_PRICE_YEARLY: str = ""
+    PADDLE_SANDBOX_PRICE_BOOK_SLOT: str = ""
     # The Play test version's backend sets this: only users with dev_access
     # (ticked in Supabase) get past their profile; others can ask for access.
     DEV_ONLY: bool = False
