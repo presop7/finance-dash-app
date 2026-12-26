@@ -3,6 +3,7 @@ import { financeApi } from "./financeApi";
 import { useFinanceStore } from "../store/useFinanceStore";
 import { useAuthStore } from "../store/useAuthStore";
 import i18n from "../i18n";
+import { alertAsync } from "../utils/confirm";
 
 // Web version: Premium through Paddle, which sells it (and handles VAT,
 // invoices, card storage and failed-payment retries). Its signed webhooks tell
@@ -75,6 +76,29 @@ function config(): PaddleConfig | null {
   return envOk(c) && (c.env === "production" || tester) ? c : null;
 }
 
+// Production: the checkout opens on this page of the website instead
+// (fi-track.online/checkout.html), because Paddle opens checkouts only on an
+// approved domain and this app's isn't one. It comes back with ?checkout=...
+// &result=paid|cancelled (startBilling). Unset (dev, sandbox): over this page.
+const CHECKOUT_URL = process.env.EXPO_PUBLIC_PADDLE_CHECKOUT_URL;
+
+function checkoutOnWebsite(c: PaddleConfig, priceId: string, discountId: string | null, kind: "plan" | "book"): Promise<never> {
+  const back = new URL(window.location.origin + window.location.pathname);
+  back.searchParams.set("checkout", kind);
+  if (kind === "book") back.searchParams.set("books", String(useFinanceStore.getState().bookLimit));
+  const url = new URL(CHECKOUT_URL!);
+  url.searchParams.set("price", priceId);
+  if (discountId) url.searchParams.set("discount", discountId);
+  url.searchParams.set("uid", useFinanceStore.getState().plan.accountId ?? "");
+  const email = useAuthStore.getState().session?.user.email;
+  if (email) url.searchParams.set("email", email);
+  url.searchParams.set("env", c.env!);
+  url.searchParams.set("lang", i18n.language);
+  url.searchParams.set("back", back.toString());
+  window.location.assign(url.toString());
+  return new Promise(() => {}); // this page is being left
+}
+
 export const canRestore = false;
 export const billingStore: PlanSource = "paddle";
 
@@ -108,7 +132,25 @@ function load(c: PaddleConfig): Promise<PaddleJs> {
   }));
 }
 
-export function startBilling() {}
+// Back from the website's checkout: wait for Paddle's webhook to reach the
+// server (as after an in-page checkout), then say how it went.
+export function startBilling() {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  const kind = params.get("checkout");
+  if (!kind) return;
+  const paid = params.get("result") === "paid";
+  const books = Number(params.get("books"));
+  window.history.replaceState({}, "", window.location.pathname);
+  if (!paid) return;
+  const book = kind === "book";
+  void waitFor(book ? () => useFinanceStore.getState().bookLimit > books : isPremium).then((ok) => {
+    if (!ok) return alertAsync(i18n.t("premium.pendingTitle"), i18n.t("premium.pending"));
+    return book
+      ? alertAsync(i18n.t("books.slotBoughtTitle"), i18n.t("books.slotBoughtMessage"))
+      : alertAsync(i18n.t("premium.thanksTitle"), i18n.t("premium.thanks"));
+  });
+}
 
 // Prices as Paddle shows them to this visitor (their currency, tax included).
 export async function loadPlans(offer: OfferPrice | null): Promise<StorePlans | null> {
@@ -141,6 +183,7 @@ export async function loadPlans(offer: OfferPrice | null): Promise<StorePlans | 
 export async function buy(plan: StorePlan): Promise<BuyResult> {
   const c = config();
   if (!c) throw new Error("Paddle is off");
+  if (CHECKOUT_URL) return checkoutOnWebsite(c, c.prices[plan.plan]!, plan.offer, "plan");
   const P = await load(c);
   const email = useAuthStore.getState().session?.user.email;
   const accountId = useFinanceStore.getState().plan.accountId;
@@ -185,6 +228,7 @@ async function waitFor(done: () => boolean): Promise<boolean> {
 export async function buyBookSlot(): Promise<BuyResult | "unavailable"> {
   const c = config();
   if (!c?.bookSlot) return "unavailable";
+  if (CHECKOUT_URL) return checkoutOnWebsite(c, c.bookSlot, null, "book");
   const P = await load(c);
   const email = useAuthStore.getState().session?.user.email;
   const accountId = useFinanceStore.getState().plan.accountId;
