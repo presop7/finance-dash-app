@@ -52,6 +52,7 @@ export type ApiTransaction = {
   goal_id?: string | null;
   created_by?: string | null;
   updated_by?: string | null;
+  needs_review?: boolean;
 };
 export type ApiTransactionCreate = {
   title: string;

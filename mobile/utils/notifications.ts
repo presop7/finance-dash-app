@@ -113,3 +113,6 @@ export async function cancelDailyReminder(id: string) {
   if (!Notifications) return;
   await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
 }
+
+// Web only (notifications.web.ts): the phone apps get no server pushes yet.
+export function syncPush(_enabled: boolean) {}

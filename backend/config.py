@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Shared secret the scheduler (Supabase pg_cron) sends to POST /push/send-due.
     CRON_SECRET: str = ""
 
+    # The newest app version in the Play Store; older Android apps show
+    # "Update available" (GET /app/version). Set it once the update is live.
+    APP_LATEST_VERSION: str = ""
+
     # Lets DELETE /auth/me remove the sign-in itself, not just the data.
     # Supabase → Project Settings → API → service_role (or a secret key).
     # Server only, never in the app or in git.

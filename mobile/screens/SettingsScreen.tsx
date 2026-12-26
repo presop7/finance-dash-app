@@ -34,6 +34,7 @@ import TipsModal from "./modals/TipsModal";
 import CategorySettingsModal from "./modals/CategorySettingsModal";
 import { useHighlightStore } from "../store/useHighlightStore";
 import { useWhatsNewStore } from "../store/useWhatsNewStore";
+import { useAutoTxStore } from "../store/useAutoTxStore";
 import {
   ensureNotificationPermission,
   hasNotificationPermission,
@@ -88,6 +89,7 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
   const categoriesRef = useTutorialTarget("settings:categories", scrollTo);
   const aboutRef = useTutorialTarget("settings:about", scrollTo);
   const startTutorial = useTutorialStore((s) => s.start);
+  const autoMode = useAutoTxStore((s) => s.mode);
 
   // Notifications: on only when this device allows them (browser/phone
   // permission) and they're switched on here. Permission is re-checked on
@@ -713,6 +715,25 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>{t("settings.tips")}</Text>
               <Text style={styles.rowSubtitle}>{t("settings.tipsHint")}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => useAutoTxStore.setState({ settingsOpen: true })}
+            activeOpacity={0.7}
+          >
+            <View style={styles.rowIcon}>
+              <Ionicons name="card-outline" size={18} color={Colors.primary} />
+            </View>
+            <View style={styles.rowInfo}>
+              <View style={styles.titleRow}>
+                <Text style={styles.rowTitle}>{t("auto.title")}</Text>
+              </View>
+              <Text style={styles.rowSubtitle}>{t(`auto.mode.${autoMode ?? "off"}`)}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
           </TouchableOpacity>

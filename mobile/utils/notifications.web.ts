@@ -9,6 +9,7 @@
 // in a Safari tab `Notification` doesn't exist, so notificationsSupported is
 // false there.
 import { api } from "../services/api";
+import i18n from "../i18n";
 
 export const notificationsSupported =
   typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
@@ -66,7 +67,8 @@ async function pushReminders() {
   const reg = await worker();
   let subscription = await reg.pushManager.getSubscription();
   if (!subscription) {
-    if (reminders.size === 0) return; // nothing to deliver, no need to subscribe
+    // Subscribed even without reminders: update notices and payment notices
+    // (automatic transactions) come the same way.
     const { key } = await api.get<{ key: string }>("/push/public-key");
     subscription = await reg.pushManager.subscribe({
       userVisibleOnly: true,
@@ -81,7 +83,24 @@ async function pushReminders() {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     title: text.title,
     body: text.body,
+    // The other notices, in the app's language ({placeholders} filled by the
+    // server); none while notifications are off in Settings.
+    texts: noticesOn
+      ? {
+          update: { title: i18n.t("update.pushTitle"), body: i18n.t("update.pushBody") },
+          detected: { title: i18n.t("auto.pushDetectedTitle"), body: i18n.t("auto.pushDetectedBody") },
+          added: { title: i18n.t("auto.pushAddedTitle"), body: i18n.t("auto.pushAddedBody") },
+        }
+      : {},
   });
+}
+
+// Sends the subscription again (texts in the app's language); at start, when
+// the language changes and when notifications are switched in Settings.
+let noticesOn = false;
+export function syncPush(enabled: boolean) {
+  noticesOn = enabled;
+  syncReminders();
 }
 
 function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {

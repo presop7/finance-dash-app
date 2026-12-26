@@ -1,7 +1,7 @@
 // Translations — initialised before anything renders.
 import "./i18n";
 import { Easing, View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, StyleProp, TextStyle, useWindowDimensions } from "react-native";
-import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -32,6 +32,10 @@ import AuthScreen from "./screens/AuthScreen";
 import AddTransactionModal from "./screens/modals/AddTransactionModal";
 import MonthlyReportModal from "./screens/modals/MonthlyReportModal";
 import WhatsNewModal from "./screens/modals/WhatsNewModal";
+import AutoTransactionsModal from "./screens/modals/AutoTransactionsModal";
+import { useAutoTxStore } from "./store/useAutoTxStore";
+import { useAutoTx } from "./hooks/useAutoTx";
+import { syncPush } from "./utils/notifications";
 
 // Components
 import FABButton from "./components/FABButton";
@@ -75,6 +79,7 @@ import { bookError, bookName } from "./utils/books";
 import { txProblems } from "./utils/categorySort";
 import WebDialogHost from "./components/WebDialogHost";
 import BackExitHint from "./components/BackExitHint";
+import UpdateBanner from "./components/UpdateBanner";
 import { installWebBack, syncWebTab, useAndroidDoubleBackExit } from "./hooks/useBackNavigation";
 
 // TEMPORARY diagnostic (see utils/perfWatchdog.ts) — started once at module
@@ -203,6 +208,7 @@ export default function App() {
           />
           {Platform.OS === "web" && <WebDialogHost />}
           {Platform.OS === "web" && <BackExitHint />}
+          <UpdateBanner />
         </SafeAreaProvider>
         {/* TEMPORARY diagnostic — see components/PerfOverlay.tsx. Dev
             builds only, so beta testers never see it. */}
@@ -293,6 +299,7 @@ function RootNavigator() {
       })();
     } else {
       reset();
+      useAutoTxStore.getState().reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
@@ -630,6 +637,28 @@ function AppContent({ covered }: { covered: boolean }) {
 
   useAlertsMonitor();
   useDailyReminderSync();
+  useAutoTx();
+  // The web push subscription carries the notices' texts in the app's language.
+  const { i18n: i18nInstance } = useTranslation();
+  const notificationsEnabled = useFinanceStore((s) => s.notificationsEnabled);
+  useEffect(() => syncPush(notificationsEnabled), [i18nInstance.language, notificationsEnabled]);
+  // A detected card payment being added: Add transaction opens filled in.
+  const opening = useAutoTxStore((s) => s.opening);
+  useEffect(() => {
+    if (!opening) return;
+    setEditTransaction(null);
+    setShowTransaction(true);
+  }, [opening]);
+  const draft = useMemo(
+    () =>
+      opening && {
+        title: opening.merchant,
+        amount: opening.amount ? Number(opening.amount) : null,
+        date: new Date(opening.occurred_at),
+        fundCategory: opening.fund_category_id,
+      },
+    [opening],
+  );
   useTutorialAutoStart();
   useJoinFromLink();
 
@@ -705,9 +734,11 @@ function AppContent({ covered }: { covered: boolean }) {
       <AddTransactionModal
         visible={showTransaction}
         editTransaction={editTransaction}
+        draft={draft}
         onClose={() => {
           setShowTransaction(false);
           setEditTransaction(null);
+          useAutoTxStore.setState({ opening: null });
         }}
         onOpenManager={(type, onPicked, initialEditId) => {
           setCategoryPickHandler(() => onPicked);
@@ -728,6 +759,12 @@ function AppContent({ covered }: { covered: boolean }) {
             goalId,
           });
           setShowTransaction(false);
+          // Added from a detected payment: it's done waiting.
+          const added = useAutoTxStore.getState().opening;
+          if (added) {
+            useAutoTxStore.setState({ opening: null });
+            void useAutoTxStore.getState().dismiss(added.id).catch(() => {});
+          }
         }}
       />
       <CategoriesModal
@@ -753,6 +790,7 @@ function AppContent({ covered }: { covered: boolean }) {
       <ImportCsvModal visible={showImportCsv} onClose={() => setShowImportCsv(false)} />
       <MonthlyReportModal />
       <WhatsNewModal />
+      <AutoTransactionsModal />
       <NamePromptModal hidden={covered} />
       <CurrencyPromptModal />
 

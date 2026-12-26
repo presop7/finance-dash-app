@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
 from routes.auth import router as auth_router
+from routes.auto import router as auto_router
 from routes.goals import router as goals_router
 from routes.books import router as books_router
 from routes.categories import router as categories_router
@@ -34,6 +35,13 @@ app.include_router(push_router)
 app.include_router(goals_router)
 app.include_router(books_router)
 app.include_router(client_errors_router)
+app.include_router(auto_router)
+
+
+@app.get("/app/version")
+def app_version():
+    # The Android app compares its own version with this (update banner).
+    return {"latest": settings.APP_LATEST_VERSION or None}
 
 
 @app.get("/health")

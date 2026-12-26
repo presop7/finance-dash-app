@@ -28,5 +28,10 @@ class User(Base):
         String, nullable=False, server_default="DD/MM/YYYY"
     )
 
+    # Automatic transactions (routes/auto.py): None (off), "detect" or "auto",
+    # and the hash of the personal token in the payments address.
+    auto_tx_mode: Mapped[str | None] = mapped_column(String, nullable=True)
+    auto_tx_token_hash: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
+
     fund_categories: Mapped[list["FundCategory"]] = relationship(back_populates="user")
     categories: Mapped[list["Category"]] = relationship(back_populates="user")

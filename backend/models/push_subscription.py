@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import ARRAY, DateTime, ForeignKey, Integer, String, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -32,6 +32,9 @@ class PushSubscription(Base):
     timezone: Mapped[str] = mapped_column(String, nullable=False, server_default="UTC")
     title: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     body: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    # Other notification texts in the app's language, {placeholders} filled in
+    # when sent: update, detected, added (routes/auto.py, scripts/announce_update.py).
+    texts: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
