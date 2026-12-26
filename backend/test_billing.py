@@ -107,3 +107,18 @@ for bad in ("", "test_x", "x"):
     except RuntimeError:
         pass
 print("paddle env check passed")
+
+# ---- Test purchases are recognised ----
+assert billing.from_google({"testPurchase": {}})["sandbox"] and not billing.from_google({})["sandbox"]
+assert billing.from_google_product({"purchaseType": 0}, billing.BOOK_SLOT)["sandbox"]
+assert not billing.from_google_product({}, billing.BOOK_SLOT)["sandbox"], "no purchaseType = a real purchase"
+assert billing.from_apple({**tx, "environment": "Sandbox"})["sandbox"]
+assert not billing.from_apple({**tx, "environment": "Production"})["sandbox"]
+from config import settings
+settings.PADDLE_API_KEY, settings.PADDLE_WEBHOOK_SECRET = "pdl_live_x", "live_secret"
+settings.PADDLE_SANDBOX_API_KEY, settings.PADDLE_SANDBOX_WEBHOOK_SECRET = "pdl_sdbx_y", "sdbx_secret"
+assert [(a.sandbox, a.webhook_secret) for a in billing.paddle_accounts()] == [(False, "live_secret"), (True, "sdbx_secret")]
+assert billing.paddle_account(True).api_key == "pdl_sdbx_y"
+settings.PADDLE_API_KEY, settings.PADDLE_SANDBOX_API_KEY, settings.PADDLE_SANDBOX_WEBHOOK_SECRET = "", "", ""
+assert [a.sandbox for a in billing.paddle_accounts()] == [True], "no live key: never counts as real"
+print("sandbox detection passed")

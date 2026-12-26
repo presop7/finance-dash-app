@@ -198,12 +198,15 @@ def apple_notifications(body: AppleNotification, db: Session = Depends(get_db)):
 @router.post("/paddle/webhook", status_code=204)
 async def paddle_webhook(request: Request, db: Session = Depends(get_db)):
     body = await request.body()
-    if not billing.paddle_signature_ok(request.headers.get("Paddle-Signature", ""), body, settings.PADDLE_WEBHOOK_SECRET):
+    signature = request.headers.get("Paddle-Signature", "")
+    # Which Paddle account sent it (live or sandbox) decides whether it's a test.
+    account = next((a for a in billing.paddle_accounts() if billing.paddle_signature_ok(signature, body, a.webhook_secret)), None)
+    if account is None:
         raise HTTPException(status_code=401)
     event = json.loads(body)
     event_type = str(event.get("event_type", ""))
     if event_type == "transaction.completed":
-        _paddle_book_slot(db, event.get("data") or {})
+        _paddle_book_slot(db, event.get("data") or {}, account)
         return Response(status_code=204)
     if event_type in ("adjustment.created", "adjustment.updated"):
         _paddle_refund(db, event.get("data") or {})
@@ -211,7 +214,7 @@ async def paddle_webhook(request: Request, db: Session = Depends(get_db)):
     if not event_type.startswith("subscription."):
         return Response(status_code=204)
     sub = event.get("data") or {}
-    state = billing.from_paddle(sub)
+    state = {**billing.from_paddle(sub), "sandbox": account.sandbox}
     user_id = _owner(db, _row(db, "paddle", state["external_id"]), state["account"])
     if user_id is None:
         logger.warning("paddle subscription %s without a known user", state["external_id"])
@@ -222,17 +225,17 @@ async def paddle_webhook(request: Request, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-def _paddle_book_slot(db: Session, tx: dict) -> None:
+def _paddle_book_slot(db: Session, tx: dict, account: billing.PaddleAccount) -> None:
     """A one-time book slot bought on the web (subscription payments also
     send transaction.completed; those are skipped here)."""
     prices = [(i.get("price") or {}).get("id") for i in tx.get("items") or []]
-    if not settings.PADDLE_PRICE_BOOK_SLOT or settings.PADDLE_PRICE_BOOK_SLOT not in prices or tx.get("subscription_id"):
+    if not account.price_book_slot or account.price_book_slot not in prices or tx.get("subscription_id"):
         return
     user = billing.user_by_id(db, (tx.get("custom_data") or {}).get("user_id"))
     if user is None:
         logger.warning("paddle book slot %s without a known user", tx.get("id"))
         return
-    state = {"status": "owned", "expires_at": None, "product_id": billing.BOOK_SLOT}
+    state = {"status": "owned", "expires_at": None, "product_id": billing.BOOK_SLOT, "sandbox": account.sandbox}
     billing.save(db, user.id, "paddle", tx["id"], state, {"customer_id": tx.get("customer_id")})
     db.commit()
 
@@ -248,10 +251,9 @@ def _paddle_refund(db: Session, adjustment: dict) -> None:
         db.commit()
 
 
-def _switchable(db: Session, user: User) -> Subscription:
-    """The user's current Paddle subscription, if it isn't yearly already."""
-    if not (settings.PADDLE_API_KEY and settings.PADDLE_PRICE_YEARLY):
-        raise _not_configured()
+def _switchable(db: Session, user: User) -> tuple[Subscription, billing.PaddleAccount]:
+    """The user's current Paddle subscription, if it isn't yearly already,
+    and the Paddle account it was bought in."""
     sub = (
         db.query(Subscription)
         .filter_by(user_id=user.id, source="paddle")
@@ -262,17 +264,20 @@ def _switchable(db: Session, user: User) -> Subscription:
     )
     if sub is None:
         raise HTTPException(status_code=404, detail={"code": "no_subscription"})
-    if sub.product_id == settings.PADDLE_PRICE_YEARLY:
+    account = billing.paddle_account(sub.sandbox)
+    if account is None or not (account.api_key and account.price_yearly):
+        raise _not_configured()
+    if sub.product_id == account.price_yearly:
         raise HTTPException(status_code=409, detail={"code": "already_yearly"})
-    return sub
+    return sub, account
 
 
 @router.get("/paddle/switch")
 def paddle_switch_preview(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """What switching to yearly costs now (Paddle's own numbers)."""
-    sub = _switchable(db, user)
+    sub, account = _switchable(db, user)
     try:
-        data = billing.paddle_switch(sub.external_id, settings.PADDLE_PRICE_YEARLY, sub.status == "canceled", preview=True)
+        data = billing.paddle_switch(account, sub.external_id, sub.status == "canceled", preview=True)
     except billing.BillingError as exc:
         logger.warning("paddle switch preview failed: %s", exc)
         raise HTTPException(status_code=502)
@@ -287,14 +292,14 @@ def paddle_switch_preview(db: Session = Depends(get_db), user: User = Depends(ge
 @router.post("/paddle/switch", response_model=UserOut)
 def paddle_switch(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Switch to yearly now; Paddle charges the saved payment method."""
-    sub = _switchable(db, user)
+    sub, account = _switchable(db, user)
     try:
-        data = billing.paddle_switch(sub.external_id, settings.PADDLE_PRICE_YEARLY, sub.status == "canceled", preview=False)
+        data = billing.paddle_switch(account, sub.external_id, sub.status == "canceled", preview=False)
     except billing.BillingError as exc:
         logger.warning("paddle switch failed: %s", exc)
         raise HTTPException(status_code=402, detail={"code": "switch_failed"})
     # Saved now (the webhook says the same a moment later).
-    state = billing.from_paddle(data)
+    state = {**billing.from_paddle(data), "sandbox": sub.sandbox}
     raw = {"customer_id": data.get("customer_id"), "status": data.get("status"), "event_type": "switch"}
     billing.save(db, user.id, "paddle", sub.external_id, state, raw)
     db.commit()
@@ -305,8 +310,6 @@ def paddle_switch(db: Session = Depends(get_db), user: User = Depends(get_curren
 @router.post("/paddle/portal")
 def paddle_portal(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """A link to Paddle's page for managing the subscription (card, cancel)."""
-    if not settings.PADDLE_API_KEY:
-        raise _not_configured()
     sub = (
         db.query(Subscription)
         .filter_by(user_id=user.id, source="paddle")
@@ -316,8 +319,11 @@ def paddle_portal(db: Session = Depends(get_db), user: User = Depends(get_curren
     )
     if sub is None or not (sub.raw or {}).get("customer_id"):
         raise HTTPException(status_code=404, detail={"code": "no_subscription"})
+    account = billing.paddle_account(sub.sandbox)
+    if account is None or not account.api_key:
+        raise _not_configured()
     try:
-        return {"url": billing.paddle_portal_url(sub.raw["customer_id"], sub.external_id)}
+        return {"url": billing.paddle_portal_url(account, sub.raw["customer_id"], sub.external_id)}
     except billing.BillingError as exc:
         logger.warning("paddle portal failed: %s", exc)
         raise HTTPException(status_code=502)

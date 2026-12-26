@@ -47,3 +47,4 @@ class UserOut(BaseModel):
     offer_state: dict | None = None
     premium_source: str | None = None
     billing_issue: str | None = None
+    sandbox_tester: bool = False

@@ -8,35 +8,73 @@ import i18n from "../i18n";
 // invoices, card storage and failed-payment retries). Its signed webhooks tell
 // our server; the app only opens Paddle's checkout and waits for the result.
 // Off until EXPO_PUBLIC_PADDLE_* are set (see plans/billing-setup.md, outside the repo).
-const TOKEN = process.env.EXPO_PUBLIC_PADDLE_CLIENT_TOKEN;
+type PaddleConfig = {
+  env: string | undefined;
+  token: string | undefined;
+  prices: Record<PlanId, string | undefined>;
+  bookSlot: string | undefined;
+  // A discount per offer and plan: the trial-end offer lowers monthly and
+  // yearly by different shares, so it is two discounts in Paddle.
+  discounts: Record<OfferPrice, Partial<Record<PlanId, string>>>;
+};
+// Expo only fills in EXPO_PUBLIC_* written out in full, so both sets are spelled out.
+const MAIN: PaddleConfig = {
+  env: process.env.EXPO_PUBLIC_PADDLE_ENV,
+  token: process.env.EXPO_PUBLIC_PADDLE_CLIENT_TOKEN,
+  prices: {
+    monthly: process.env.EXPO_PUBLIC_PADDLE_PRICE_MONTHLY,
+    yearly: process.env.EXPO_PUBLIC_PADDLE_PRICE_YEARLY,
+  },
+  bookSlot: process.env.EXPO_PUBLIC_PADDLE_PRICE_BOOK_SLOT,
+  discounts: {
+    trial: { yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL },
+    milestone: { yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_MILESTONE },
+    trialEnd: {
+      monthly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END,
+      yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END_YEARLY,
+    },
+  },
+};
+// Paddle's sandbox on a live build (production), for accounts with
+// sandbox_tester only: a problem there can be tested without paying.
+const SANDBOX: PaddleConfig = {
+  env: "sandbox",
+  token: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_CLIENT_TOKEN,
+  prices: {
+    monthly: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_PRICE_MONTHLY,
+    yearly: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_PRICE_YEARLY,
+  },
+  bookSlot: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_PRICE_BOOK_SLOT,
+  discounts: {
+    trial: { yearly: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_DISCOUNT_TRIAL },
+    milestone: { yearly: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_DISCOUNT_MILESTONE },
+    trialEnd: {
+      monthly: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_DISCOUNT_TRIAL_END,
+      yearly: process.env.EXPO_PUBLIC_PADDLE_SANDBOX_DISCOUNT_TRIAL_END_YEARLY,
+    },
+  },
+};
 // No silent default: a missing or mistyped env (or a token for the other
 // environment) keeps payments off and says why, so we never charge on the
 // wrong Paddle account.
-const ENV = process.env.EXPO_PUBLIC_PADDLE_ENV;
-const ENV_OK =
-  (ENV === "sandbox" && Boolean(TOKEN?.startsWith("test_"))) ||
-  (ENV === "production" && Boolean(TOKEN?.startsWith("live_")));
-if (TOKEN && !ENV_OK)
-  console.error(
-    `Paddle is off: EXPO_PUBLIC_PADDLE_ENV must be "sandbox" (test_ token) or "production" (live_ token), got "${ENV ?? "unset"}".`,
-  );
-const PRICE_IDS: Record<PlanId, string | undefined> = {
-  monthly: process.env.EXPO_PUBLIC_PADDLE_PRICE_MONTHLY,
-  yearly: process.env.EXPO_PUBLIC_PADDLE_PRICE_YEARLY,
-};
-const PRICE_BOOK_SLOT = process.env.EXPO_PUBLIC_PADDLE_PRICE_BOOK_SLOT;
-// A discount per offer and plan: the trial-end offer lowers monthly and
-// yearly by different shares, so it is two discounts in Paddle.
-const DISCOUNT_IDS: Record<OfferPrice, Partial<Record<PlanId, string>>> = {
-  trial: { yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL },
-  milestone: { yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_MILESTONE },
-  trialEnd: {
-    monthly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END,
-    yearly: process.env.EXPO_PUBLIC_PADDLE_DISCOUNT_TRIAL_END_YEARLY,
-  },
-};
+const envOk = (c: PaddleConfig) =>
+  (c.env === "sandbox" && Boolean(c.token?.startsWith("test_"))) ||
+  (c.env === "production" && Boolean(c.token?.startsWith("live_")));
+for (const c of [MAIN, SANDBOX])
+  if (c.token && !envOk(c))
+    console.error(
+      `Paddle is off: env must be "sandbox" (test_ token) or "production" (live_ token), got "${c.env ?? "unset"}".`,
+    );
 
-export const billingAvailable = Boolean(ENV_OK && PRICE_IDS.monthly && PRICE_IDS.yearly);
+// The Paddle account this account buys in, or null: payments off. A sandbox
+// purchase counts only for testers (the server ignores it for anyone else),
+// so nobody else is offered one.
+function config(): PaddleConfig | null {
+  const tester = useFinanceStore.getState().plan.sandboxTester;
+  const c = tester && SANDBOX.token ? SANDBOX : MAIN;
+  return envOk(c) && (c.env === "production" || tester) ? c : null;
+}
+
 export const canRestore = false;
 export const billingStore: PlanSource = "paddle";
 
@@ -44,17 +82,22 @@ type PaddleEvent = { name?: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type PaddleJs = any;
 let paddle: Promise<PaddleJs> | null = null;
+let paddleToken: string | undefined;
 let onEvent: ((e: PaddleEvent) => void) | null = null;
 
-function load(): Promise<PaddleJs> {
+// ponytail: Paddle.js initializes once per page, so after switching between a
+// tester and another account in one tab, payments stay off until a reload.
+function load(c: PaddleConfig): Promise<PaddleJs> {
+  if (paddle && paddleToken !== c.token) return Promise.reject(new Error("Paddle is set up for another account"));
+  paddleToken = c.token;
   return (paddle ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://cdn.paddle.com/paddle/v2/paddle.js";
     script.onload = () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const P = (window as any).Paddle;
-      if (ENV === "sandbox") P.Environment.set("sandbox");
-      P.Initialize({ token: TOKEN, eventCallback: (e: PaddleEvent) => onEvent?.(e) });
+      if (c.env === "sandbox") P.Environment.set("sandbox");
+      P.Initialize({ token: c.token, eventCallback: (e: PaddleEvent) => onEvent?.(e) });
       resolve(P);
     };
     script.onerror = () => {
@@ -69,9 +112,10 @@ export function startBilling() {}
 
 // Prices as Paddle shows them to this visitor (their currency, tax included).
 export async function loadPlans(offer: OfferPrice | null): Promise<StorePlans | null> {
-  if (!billingAvailable) return null;
+  const c = config();
+  if (!c?.prices.monthly || !c.prices.yearly) return null;
   try {
-    const P = await load();
+    const P = await load(c);
     const preview = async (priceId: string, discountId?: string) => {
       const result = await P.PricePreview({ items: [{ priceId, quantity: 1 }], ...(discountId ? { discountId } : {}) });
       const line = result.data.details.lineItems[0];
@@ -79,9 +123,9 @@ export async function loadPlans(offer: OfferPrice | null): Promise<StorePlans | 
     };
     const plans = {} as StorePlans;
     for (const plan of ["monthly", "yearly"] as PlanId[]) {
-      const list = await preview(PRICE_IDS[plan]!);
-      const discountId = offer && OFFER_PLANS[offer].includes(plan) ? DISCOUNT_IDS[offer][plan] : undefined;
-      const deal = discountId ? await preview(PRICE_IDS[plan]!, discountId) : null;
+      const list = await preview(c.prices[plan]!);
+      const discountId = offer && OFFER_PLANS[offer].includes(plan) ? c.discounts[offer][plan] : undefined;
+      const deal = discountId ? await preview(c.prices[plan]!, discountId) : null;
       plans[plan] = deal
         ? { plan, price: deal.price, amount: deal.amount, listPrice: list.price, listAmount: list.amount, offer: discountId! }
         : { plan, price: list.price, amount: list.amount, listPrice: null, listAmount: list.amount, offer: null };
@@ -95,7 +139,9 @@ export async function loadPlans(offer: OfferPrice | null): Promise<StorePlans | 
 // Paddle's checkout over the page; after payment, waits (up to ~20 s) for
 // the webhook to make the account Premium.
 export async function buy(plan: StorePlan): Promise<BuyResult> {
-  const P = await load();
+  const c = config();
+  if (!c) throw new Error("Paddle is off");
+  const P = await load(c);
   const email = useAuthStore.getState().session?.user.email;
   const accountId = useFinanceStore.getState().plan.accountId;
   return new Promise((resolve) => {
@@ -111,7 +157,7 @@ export async function buy(plan: StorePlan): Promise<BuyResult> {
       }
     };
     P.Checkout.open({
-      items: [{ priceId: PRICE_IDS[plan.plan], quantity: 1 }],
+      items: [{ priceId: c.prices[plan.plan], quantity: 1 }],
       ...(plan.offer ? { discountId: plan.offer } : {}),
       ...(email ? { customer: { email } } : {}),
       customData: { user_id: accountId },
@@ -137,8 +183,9 @@ async function waitFor(done: () => boolean): Promise<boolean> {
 
 // One more book, bought once through Paddle's checkout.
 export async function buyBookSlot(): Promise<BuyResult | "unavailable"> {
-  if (!ENV_OK || !PRICE_BOOK_SLOT) return "unavailable";
-  const P = await load();
+  const c = config();
+  if (!c?.bookSlot) return "unavailable";
+  const P = await load(c);
   const email = useAuthStore.getState().session?.user.email;
   const accountId = useFinanceStore.getState().plan.accountId;
   const before = useFinanceStore.getState().bookLimit;
@@ -155,7 +202,7 @@ export async function buyBookSlot(): Promise<BuyResult | "unavailable"> {
       }
     };
     P.Checkout.open({
-      items: [{ priceId: PRICE_BOOK_SLOT, quantity: 1 }],
+      items: [{ priceId: c.bookSlot, quantity: 1 }],
       ...(email ? { customer: { email } } : {}),
       customData: { user_id: accountId },
       settings: { displayMode: "overlay", variant: "one-page" },
