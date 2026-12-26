@@ -10,6 +10,18 @@ export type Release = { version: string; date: string; new: Item[]; fixes: Item[
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.4",
+    date: "2026-12-27",
+    new: [
+      { key: "autoTransactions", icon: "card-outline" },
+      { key: "updateNotices", icon: "arrow-down-circle-outline" },
+    ],
+    fixes: [
+      { key: "syncRetry", icon: "sync-outline" },
+      { key: "signupLink", icon: "mail-outline" },
+    ],
+  },
+  {
     version: "1.1.3",
     date: "2026-12-17",
     new: [
