@@ -226,6 +226,7 @@ def update_transaction(
     for field, value in data.items():
         setattr(transaction, field, value)
     transaction.updated_by = current_user.id
+    transaction.needs_review = False  # an automatic one has been looked at
     db.commit()
     db.refresh(transaction)
     return transaction

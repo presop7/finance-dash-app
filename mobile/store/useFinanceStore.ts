@@ -38,6 +38,9 @@ export type Transaction = {
   goalId?: string;
   // Set while a create/edit for this row is still waiting in the sync queue.
   isPending?: boolean;
+  // Added automatically from a card payment, not looked at yet (the row is
+  // flagged); any edit clears it.
+  needsReview?: boolean;
 };
 
 // A savings goal: money set aside toward a target, while it stays in the
@@ -167,7 +170,7 @@ export type SyncStatus = "idle" | "loading" | "loaded" | "refreshing" | "error";
 
 type CategoryFields = { label: string; icon: string; color?: string };
 type FundCategoryFields = { name: string; icon: string; color: string };
-type TransactionFields = Omit<Transaction, "id" | "isPending">;
+type TransactionFields = Omit<Transaction, "id" | "isPending" | "needsReview">;
 
 export type OpStatus = "pending" | "syncing" | "failed";
 
@@ -502,6 +505,7 @@ function mapTransaction(t: ApiTransaction): Transaction {
     note: t.note ?? "",
     date: new Date(t.occurred_at),
     ...(t.goal_id ? { goalId: t.goal_id } : {}),
+    ...(t.needs_review ? { needsReview: true } : {}),
   };
 }
 

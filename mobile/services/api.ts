@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL!;
+export const API_URL = process.env.EXPO_PUBLIC_API_URL!;
 
 // Every request carries the bearer token — never let a release build send it
 // over cleartext HTTP, where anyone on the network could read and replay it.

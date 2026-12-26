@@ -74,6 +74,9 @@ type AddTransactionModalProps = {
   ) => void;
   // When set, the modal edits this transaction instead of creating a new one.
   editTransaction?: Transaction | null;
+  // A new transaction started from a detected card payment: these fields
+  // come filled in (the fund only if it's in the open book).
+  draft?: { title: string; amount: number | null; date: Date; fundCategory: string | null } | null;
 };
 
 export default function AddTransactionModal({
@@ -82,6 +85,7 @@ export default function AddTransactionModal({
   onSave,
   onOpenManager,
   editTransaction,
+  draft,
 }: AddTransactionModalProps) {
   const {
     expenseCategories,
@@ -143,7 +147,7 @@ export default function AddTransactionModal({
   // with that heavier work.
   // Not during the app tour: the keyboard would cover what it's explaining.
   useEffect(() => {
-    if (ready && !editTransaction && !useTutorialStore.getState().active) {
+    if (ready && !editTransaction && !draft && !useTutorialStore.getState().active) {
       titleInputRef.current?.focus();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,10 +197,16 @@ export default function AddTransactionModal({
       setGoalId(editTransaction.goalId);
     } else {
       setSelectedCategory(firstCategory(expenseCategories));
-      setSelectedFundCategory(firstFund());
+      const draftFund = draft?.fundCategory && fundCategories.some((f) => f.id === draft.fundCategory) ? draft.fundCategory : null;
+      setSelectedFundCategory(draftFund ?? firstFund());
+      if (draft) {
+        setTitle(draft.title);
+        if (draft.amount) setAmount(draft.amount.toString());
+        setDate(new Date(draft.date));
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, editTransaction]);
+  }, [visible, editTransaction, draft]);
 
   // Never hold an id that isn't a chip on screen: one deleted meanwhile (or
   // already gone when editing) is cleared so its row asks for a new pick; an

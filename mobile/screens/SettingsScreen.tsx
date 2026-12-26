@@ -35,6 +35,7 @@ import { requirePremium, usePlan, usePremiumStore } from "../store/usePremiumSto
 import CategorySettingsModal from "./modals/CategorySettingsModal";
 import { useHighlightStore } from "../store/useHighlightStore";
 import { useWhatsNewStore } from "../store/useWhatsNewStore";
+import { useAutoTxStore } from "../store/useAutoTxStore";
 import {
   ensureNotificationPermission,
   hasNotificationPermission,
@@ -90,6 +91,7 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
   const aboutRef = useTutorialTarget("settings:about", scrollTo);
   const startTutorial = useTutorialStore((s) => s.start);
   const plan = usePlan();
+  const autoMode = useAutoTxStore((s) => s.mode);
 
   // Notifications: on only when this device allows them (browser/phone
   // permission) and they're switched on here. Permission is re-checked on
@@ -736,6 +738,26 @@ function SettingsScreen({ onOpenCategories, onOpenImport }: SettingsScreenProps)
                 {!plan.premium && <Ionicons name="diamond-outline" size={13} color={Colors.primary} />}
               </View>
               <Text style={styles.rowSubtitle}>{t("settings.tipsHint")}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => (plan.premium || autoMode ? useAutoTxStore.setState({ settingsOpen: true }) : requirePremium("auto"))}
+            activeOpacity={0.7}
+          >
+            <View style={styles.rowIcon}>
+              <Ionicons name="card-outline" size={18} color={Colors.primary} />
+            </View>
+            <View style={styles.rowInfo}>
+              <View style={styles.titleRow}>
+                <Text style={styles.rowTitle}>{t("auto.title")}</Text>
+                {!plan.premium && <Ionicons name="diamond-outline" size={13} color={Colors.primary} />}
+              </View>
+              <Text style={styles.rowSubtitle}>{t(`auto.mode.${autoMode ?? "off"}`)}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
           </TouchableOpacity>

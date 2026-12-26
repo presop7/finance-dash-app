@@ -49,6 +49,7 @@ class TransactionOut(BaseModel):
     goal_id: uuid.UUID | None = None
     created_by: uuid.UUID | None = None
     updated_by: uuid.UUID | None = None
+    needs_review: bool = False
 
 
 class TransactionChanges(BaseModel):
