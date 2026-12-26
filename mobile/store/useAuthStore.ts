@@ -55,7 +55,13 @@ export const useAuthStore = create<AuthStore>((set, get) => {
         email,
         password,
         // Saved on the account; the backend also copies it into users.display_name.
-        options: { data: { display_name: displayName } },
+        // On the web, the confirmation link leads back to this same web app
+        // (dev, main or production), not Supabase's one Site URL. It must be in
+        // Supabase's Redirect URLs, or Supabase uses the Site URL anyway.
+        options: {
+          data: { display_name: displayName },
+          ...(Platform.OS === "web" ? { emailRedirectTo: window.location.origin } : {}),
+        },
       });
       if (error) {
         set({ error: error.message });
