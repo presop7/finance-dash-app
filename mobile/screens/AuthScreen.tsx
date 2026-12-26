@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Animated,
   Image,
+  Linking,
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,6 +21,7 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useTranslation } from "react-i18next";
 import { translateAuthError } from "../utils/authErrors";
 import { FONT } from "../constants/typography";
+import { CONTACT_EMAIL, SITE_URL } from "../constants/appLinks";
 
 type Mode = "sign-in" | "sign-up" | "reset";
 
@@ -283,8 +285,49 @@ export default function AuthScreen() {
             )}
           </Animated.View>
         </View>
+        {Platform.OS === "web" && <AboutFiTrack styles={styles} wide={isWideScreen} />}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+// ponytail: the prices as Paddle charges them (EUR, VAT included), written
+// out here, in public/index.html and on the website's pricing page; change them
+// all with the Paddle catalog.
+const PRICES = { month: 3.99, year: 37.99, book: 4.99 };
+
+// Web only, under the sign-in form: what Fi-Track is, what Premium costs, and
+// the website's pages. Paddle's review (checkout runs on this page) needs a
+// visitor who isn't signed in to see all of that here.
+function AboutFiTrack({ styles, wide }: { styles: ReturnType<typeof createStyles>; wide: boolean }) {
+  const { t, i18n } = useTranslation();
+  const fmt = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "EUR" });
+  const links: [string, string][] = [
+    [t("auth.about.website"), `${SITE_URL}/`],
+    [t("auth.about.pricing"), `${SITE_URL}/pricing.html`],
+    [t("auth.about.terms"), `${SITE_URL}/terms.html`],
+    [t("auth.about.privacy"), `${SITE_URL}/privacy.html`],
+    [t("auth.about.refund"), `${SITE_URL}/refund.html`],
+    [t("auth.about.contact"), `mailto:${CONTACT_EMAIL}`],
+  ];
+  return (
+    <View style={[styles.about, wide && styles.formSectionWide]}>
+      <Text style={styles.aboutTitle}>{t("auth.about.title")}</Text>
+      <Text style={styles.aboutText}>{t("auth.about.what")}</Text>
+      <Text style={styles.aboutText}>{t("auth.about.free")}</Text>
+      <Text style={styles.aboutText}>{t("auth.about.premium")}</Text>
+      <Text style={styles.aboutText}>
+        {t("auth.about.prices", { month: fmt.format(PRICES.month), year: fmt.format(PRICES.year), book: fmt.format(PRICES.book) })}
+      </Text>
+      <Text style={styles.aboutText}>{t("auth.about.delivery")}</Text>
+      <View style={styles.aboutLinks}>
+        {links.map(([label, url]) => (
+          <Text key={url} style={styles.aboutLink} accessibilityRole="link" onPress={() => void Linking.openURL(url)}>
+            {label}
+          </Text>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -565,6 +608,35 @@ function createStyles(Colors: ColorsType) {
     fontSize: FONT.body,
     textAlign: "center",
     fontWeight: "500",
+  },
+  about: {
+    paddingHorizontal: 28,
+    paddingTop: 24,
+    paddingBottom: 40,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  aboutTitle: {
+    fontSize: FONT.body,
+    fontWeight: "600",
+    color: Colors.textPrimary,
+    marginBottom: 10,
+  },
+  aboutText: {
+    fontSize: FONT.small,
+    color: Colors.textSecondary,
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  aboutLinks: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 16,
+    marginTop: 8,
+  },
+  aboutLink: {
+    color: Colors.primary,
+    fontSize: FONT.small,
   },
   confirmBox: {
     alignItems: "center",
