@@ -3,6 +3,7 @@ import { View, Text, ScrollView, RefreshControl, StyleSheet } from "react-native
 import { useFinanceStore, Transaction } from "../store/useFinanceStore";
 import { useAuthStore } from "../store/useAuthStore";
 import BalanceCard from "../components/BalanceCard";
+import DetectedPaymentsCard from "../components/DetectedPaymentsCard";
 import TransactionList from "../components/SwipeableTransactionList";
 import InsightBanner from "../components/InsightBanner";
 import TopExpensesCard from "../components/TopExpensesCard";
@@ -162,6 +163,9 @@ function DashboardScreen({
         <View ref={heroRef} collapsable={false}>
           <BalanceCard transactions={transactions} onNavigateToAnalytics={onNavigateToAnalytics} />
         </View>
+
+        {/* Card payments waiting to be added (automatic transactions) */}
+        <DetectedPaymentsCard />
 
         {/* Everything else: collapsible + reorderable (hold a title to enter reorder mode) */}
         <DashboardCardList

@@ -152,7 +152,7 @@ export const TransactionRow = memo(function TransactionRow({
 
   return (
     <TouchableOpacity
-      style={[styles.row, isLast && styles.rowLast, style]}
+      style={[styles.row, isLast && styles.rowLast, style, transaction.needsReview && styles.rowReview]}
       onPress={() => onPress?.(transaction)}
       onLongPress={onLongPress}
       activeOpacity={0.7}
@@ -189,6 +189,12 @@ export const TransactionRow = memo(function TransactionRow({
         <Text style={styles.category}>
           {details.label} · {formattedDate}
         </Text>
+        {transaction.needsReview ? (
+          <View style={styles.noteHint}>
+            <Ionicons name="alert-circle" size={11} color={Colors.warningText} />
+            <Text style={[styles.noteHintText, styles.reviewText]}>{t("auto.needsReview")}</Text>
+          </View>
+        ) : null}
         {transaction.isPending ? (
           <View style={styles.noteHint}>
             <Ionicons name="time-outline" size={10} color={Colors.textMuted} />
@@ -235,6 +241,19 @@ function createStyles(Colors: ColorsType) {
   },
   rowLast: {
     borderBottomWidth: 0,
+  },
+  // Added automatically from a card payment, not looked at yet.
+  rowReview: {
+    borderWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: Colors.warningText,
+    backgroundColor: Colors.warningBg,
+    borderRadius: 10,
+  },
+  reviewText: {
+    color: Colors.warningText,
+    fontStyle: "normal",
+    fontWeight: "600",
   },
   iconContainer: {
     width: 36,

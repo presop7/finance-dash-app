@@ -19,7 +19,7 @@ import * as billing from "../../services/billing";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 
-const FEATURES = ["funds", "goals", "reminders", "charts", "insights", "report", "csv"] as const;
+const FEATURES = ["funds", "goals", "reminders", "charts", "insights", "report", "csv", "auto"] as const;
 
 const euro = (n: number) => `€${n.toFixed(2)}`;
 

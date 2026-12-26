@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import Enum as PyEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Numeric, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,6 +50,10 @@ class Transaction(Base):
     goal_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("goals.id", ondelete="SET NULL"), nullable=True
     )
+
+    # Added automatically from a payment notification (routes/auto.py) and not
+    # looked at yet: the app flags the row. Any edit clears it.
+    needs_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     # Who added it and who last edited it (shown in shared books).
     created_by: Mapped[uuid.UUID | None] = mapped_column(

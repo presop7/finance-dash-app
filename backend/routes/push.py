@@ -44,6 +44,9 @@ class SubscriptionIn(BaseModel):
     timezone: str = Field(max_length=64)
     title: str = Field(max_length=200)
     body: str = Field(max_length=300)
+    # Texts for other notices, in the app's language: {"update": {"title":
+    # ..., "body": ...}, "detected": ..., "added": ...}; see notify().
+    texts: dict[str, dict[str, str]] | None = Field(default=None, max_length=10)
 
     @field_validator("endpoint")
     @classmethod
@@ -101,6 +104,8 @@ def save_subscription(
     sub.timezone = payload.timezone
     sub.title = payload.title
     sub.body = payload.body
+    if payload.texts is not None:
+        sub.texts = {k: {f: str(v)[:300] for f, v in t.items() if f in ("title", "body")} for k, t in payload.texts.items()}
     db.commit()
 
 
@@ -156,23 +161,60 @@ def send_due(
     for sub in db.scalars(query):
         if not is_due(sub.times, sub.timezone, sub.last_sent_at, now):
             continue
-        try:
-            webpush(
-                subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
-                data=json.dumps({"title": sub.title, "body": sub.body}),
-                vapid_private_key=settings.VAPID_PRIVATE_KEY,
-                vapid_claims={"sub": settings.VAPID_SUBJECT},
-                ttl=60 * 60,
-                timeout=10,
-            )
+        result = deliver(db, sub, sub.title, sub.body)
+        if result:
             sub.last_sent_at = now
             sent += 1
-        except WebPushException as exc:
-            status = exc.response.status_code if exc.response is not None else None
-            if status in (404, 410):  # the browser unsubscribed or was reset
-                db.delete(sub)
-                removed += 1
-            else:
-                logger.warning("Web push failed (%s) for subscription %s", status, sub.id)
+        elif result is None:
+            removed += 1
     db.commit()
     return {"sent": sent, "removed": removed}
+
+
+def deliver(db: Session, sub: PushSubscription, title: str, body: str, ttl: int = 60 * 60) -> bool | None:
+    """Sends one notification. True: sent; False: failed this time; None: the
+    browser is gone, and its subscription was deleted (no commit)."""
+    try:
+        webpush(
+            subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
+            data=json.dumps({"title": title, "body": body}),
+            vapid_private_key=settings.VAPID_PRIVATE_KEY,
+            vapid_claims={"sub": settings.VAPID_SUBJECT},
+            ttl=ttl,
+            timeout=10,
+        )
+        return True
+    except WebPushException as exc:
+        status = exc.response.status_code if exc.response is not None else None
+        if status in (404, 410):  # the browser unsubscribed or was reset
+            db.delete(sub)
+            return None
+        logger.warning("Web push failed (%s) for subscription %s", status, sub.id)
+        return False
+
+
+class _Blank(dict):
+    def __missing__(self, key: str) -> str:
+        return ""
+
+
+def notify(db: Session, subs, key: str, ttl: int = 60 * 60, **values) -> int:
+    """Sends the notice `key` to these subscriptions, each in its own language
+    (texts saved by the app), {placeholders} filled from `values`. Browsers
+    without that text are skipped. Commits; returns how many were sent."""
+    if not settings.VAPID_PUBLIC_KEY or not settings.VAPID_PRIVATE_KEY:
+        return 0
+    sent = 0
+    for sub in subs:
+        text = (sub.texts or {}).get(key)
+        if not text:
+            continue
+        fill = lambda s: s.format_map(_Blank(values))
+        try:
+            title, body = fill(text.get("title", "")), fill(text.get("body", ""))
+        except (ValueError, IndexError):  # a stray brace in a translation
+            continue
+        if deliver(db, sub, title or "Fi-Track", body, ttl):
+            sent += 1
+    db.commit()
+    return sent

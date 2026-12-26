@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Automatic transactions: reads Google Wallet's payment notifications,
+         only after the user allows it in Android's "Notification access". -->
+    <service
+      android:name="expo.modules.paymentlistener.PaymentListenerService"
+      android:label="Fi-Track"
+      android:exported="false"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>
