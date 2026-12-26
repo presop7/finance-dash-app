@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-l="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fi-Track: Checkout</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icon.png">
+  <!--
+    Paddle's checkout for the web app (web.fi-track.online): the app sends
+    buyers here because Paddle only opens its checkout on an approved domain,
+    and this one is. Query: price (pri_...), discount (dsc_..., optional), uid
+    (our user id, which the webhook uses), email (optional), env ("sandbox" for
+    test accounts), lang, back (where to return; the web app only). On return
+    the app gets result=paid or result=cancelled and waits for the webhook.
+  -->
+  <style>
+    :root { --bg: #ffffff; --text: #0d1220; --muted: #4b5563; --primary: #1d2b4f; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #12141a; --text: #f5f6fa; --muted: #a0a4ad; --primary: #7c93c9; } }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 420px; padding: 24px; text-align: center; }
+    img { width: 64px; height: 64px; border-radius: 15px; }
+    h1 { font-size: 1.3rem; margin: 16px 0 8px; }
+    p { color: var(--muted); margin: 8px 0; }
+    a { color: var(--primary); }
+    html[data-l="en"] [lang="bg"], html[data-l="bg"] [lang="en"] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="icon.png" alt="">
+    <h1 id="title"><span lang="en">Opening secure checkout…</span><span lang="bg">Отваряме сигурното плащане…</span></h1>
+    <p id="info"><span lang="en">Payment is handled by Paddle, our reseller, which also takes care of taxes and invoices.</span><span lang="bg">Плащането се обработва от Paddle, нашият дистрибутор, който се грижи и за данъците и фактурите.</span></p>
+    <p id="error" hidden><span lang="en">This checkout link isn't complete. Go back to Fi-Track and try again.</span><span lang="bg">Тази връзка за плащане не е пълна. Върнете се във Fi-Track и опитайте отново.</span></p>
+    <p><a id="back" href="https://web.fi-track.online/"><span lang="en">← Back to Fi-Track</span><span lang="bg">← Обратно към Fi-Track</span></a></p>
+  </main>
+  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <script>
+    // Client-side tokens are public by design (they also ship in the web app).
+    const LIVE_TOKEN = 'live_c37e29bd3e9f79ef7966db8bfb5';
+    const SANDBOX_TOKEN = 'test_c253ad9204a8deefc3ba9120aa8'; // test accounts only (users.sandbox_tester)
+    // Only ever back to the web app, never to an address from someone else's link.
+    const RETURN_ORIGINS = ['https://web.fi-track.online', 'http://localhost:8081'];
+
+    const q = new URLSearchParams(location.search);
+    const lang = [q.get('lang'), (navigator.language || '').slice(0, 2)].find(l => l === 'en' || l === 'bg') || 'en';
+    document.documentElement.lang = lang;
+    document.documentElement.dataset.l = lang;
+
+    let back = 'https://web.fi-track.online/';
+    try { const b = new URL(q.get('back')); if (RETURN_ORIGINS.includes(b.origin)) back = b.href; } catch (e) {}
+    const backWith = result => { const u = new URL(back); u.searchParams.set('result', result); return u.href; };
+    document.getElementById('back').href = backWith('cancelled');
+
+    const price = q.get('price') || '', discount = q.get('discount'), uid = q.get('uid'), email = q.get('email');
+    const sandbox = q.get('env') === 'sandbox';
+    function fail() {
+      document.getElementById('title').hidden = true;
+      document.getElementById('info').hidden = true;
+      document.getElementById('error').hidden = false;
+    }
+    if (!/^pri_[a-z0-9]{26}$/.test(price) || (discount && !/^dsc_[a-z0-9]{26}$/.test(discount)) || !uid || !window.Paddle) {
+      fail();
+    } else {
+      let paid = false;
+      if (sandbox) Paddle.Environment.set('sandbox');
+      Paddle.Initialize({
+        token: sandbox ? SANDBOX_TOKEN : LIVE_TOKEN,
+        eventCallback: e => {
+          if (e.name === 'checkout.completed') {
+            paid = true;
+            Paddle.Checkout.close();
+          } else if (e.name === 'checkout.closed') {
+            location.replace(backWith(paid ? 'paid' : 'cancelled'));
+          }
+        },
+      });
+      Paddle.Checkout.open({
+        items: [{ priceId: price, quantity: 1 }],
+        ...(discount ? { discountId: discount } : {}),
+        ...(email ? { customer: { email } } : {}),
+        customData: { user_id: uid },
+        settings: { displayMode: 'overlay', variant: 'one-page' },
+      });
+    }
+  </script>
+</body>
+</html>
