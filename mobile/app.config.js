@@ -20,11 +20,11 @@ module.exports = {
     userInterfaceStyle: "automatic",
     ios: {
       supportsTablet: true,
-      bundleIdentifier: IS_DEV ? "com.presop7.fitrack.dev" : "com.presop7.fitrack",
+      bundleIdentifier: IS_DEV ? "com.flowcraftstudio.fi.track.dev" : "com.flowcraftstudio.fi.track",
     },
     android: {
       // The Google Play id: can never change after the first upload.
-      package: IS_DEV ? "com.presop7.fitrack.dev" : "com.presop7.fitrack",
+      package: IS_DEV ? "com.flowcraftstudio.fi.track.dev" : "com.flowcraftstudio.fi.track",
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
         backgroundColor: "#17181c",

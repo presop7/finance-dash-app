@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 // exist everything leads to the web app; when the apps are published, fill
 // in the store URLs and the phone apps share their own store page instead.
 export const WEB_APP_URL = "https://web.fi-track.online";
-export const PLAY_STORE_URL: string | null = null; // e.g. https://play.google.com/store/apps/details?id=com.presop7.fitrack
+export const PLAY_STORE_URL: string | null = null; // e.g. https://play.google.com/store/apps/details?id=com.flowcraftstudio.fi.track
 export const APP_STORE_URL: string | null = null; // e.g. https://apps.apple.com/app/id…
 
 export function shareUrl(): string {

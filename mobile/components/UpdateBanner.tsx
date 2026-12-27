@@ -19,7 +19,7 @@ import { WHATS_NEW_SEEN_KEY } from "../constants/whatsNew";
 const CHECK_MS = 30 * 60 * 1000;
 const BUNDLE = /\/_expo\/static\/js\/web\/[\w.-]+\.js/;
 const SEEN_BUNDLE = "fi-track-bundle";
-const PLAY_PAGE = `market://details?id=${Constants.expoConfig?.android?.package ?? "com.presop7.fitrack"}`;
+const PLAY_PAGE = `market://details?id=${Constants.expoConfig?.android?.package ?? "com.flowcraftstudio.fi.track"}`;
 
 const currentBundle = () =>
   Array.from(document.scripts).map((s) => s.src.match(BUNDLE)?.[0]).find(Boolean) ?? null;
