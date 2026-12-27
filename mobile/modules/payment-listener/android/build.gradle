@@ -3,7 +3,7 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'com.presop7.fitrack'
+group = 'com.flowcraftstudio.fi.track'
 version = '1.0.0'
 
 android {

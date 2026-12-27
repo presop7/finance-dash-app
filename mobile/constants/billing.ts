@@ -12,7 +12,7 @@ export const PRODUCT_IDS: Record<PlanId, string> = {
   monthly: "fitrack_premium_monthly",
   yearly: "fitrack_premium_yearly",
 };
-export const PLAY_PACKAGE = "com.presop7.fitrack";
+export const PLAY_PACKAGE = "com.flowcraftstudio.fi.track";
 
 // One more book (backend plan.book_limit), bought once: a consumable one-time
 // product in Google Play, a one-time price in Paddle
